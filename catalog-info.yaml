@@ -3,11 +3,7 @@ kind: System
 metadata:
   name: rhdh-local
   title: RHDH Local
-  description: |
-    RHDH Local is used by platform engineers to test and experiment with RHDH configuration with a faster inner loop cycle time. 
-    RHDH Local uses Docker or Podman to run the RHDH container. No Kubernetes is required.
-    When writing and testing TechDocs, Templates, or Catalog items, RHDH Local offers a fast and simple solution that lets you 
-    work quickly and retain full control over your setup and your database. See the TechDocs for more details.
+  description: Local RHDH distribution for trying configuration and developing plugins with Podman or Docker.
   annotations:
     backstage.io/techdocs-ref: dir:.
     github.com/project-slug: redhat-developer/rhdh-local
@@ -46,10 +42,20 @@ metadata:
       title: RHDH Video Overview (YouTube)
       type: video
       icon: YouTube
-spec: 
+    - url: https://github.com/redhat-developer/rhdh-local#readme
+      title: Setup and configuration
+      icon: docs
+    - url: https://github.com/redhat-developer/rhdh-local/tree/main/docs/rhdh-local-guide
+      title: RHDH Local guide
+      icon: docs
+    - url: https://github.com/redhat-developer/rhdh-cli
+      title: RHDH CLI for plugin development
+      icon: github
+spec:
   type: tool
   lifecycle: development
-  owner: rhdh-team
+  owner: group:default/rhdh-team
+  domain: developer-hub
   profile:
     displayName: RHDH Local
 # spec:
