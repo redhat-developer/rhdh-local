@@ -312,11 +312,11 @@ runs:
         TOOL: ${{ inputs.container_tool }}
         CLI_ARGS: ${{ inputs.compose_cli_args }}
       run: |
-        $TOOL exec db psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+        $TOOL compose $CLI_ARGS exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
           -c 'CREATE TABLE rhdh_ci_persistence AS SELECT 1 AS marker'
         $TOOL compose $CLI_ARGS down
         $TOOL compose $CLI_ARGS up --wait --wait-timeout 120 db
-        marker=$($TOOL exec db psql -U postgres -d postgres -Atc 'SELECT marker FROM rhdh_ci_persistence')
+        marker=$($TOOL compose $CLI_ARGS exec -T db psql -U postgres -d postgres -Atc 'SELECT marker FROM rhdh_ci_persistence')
         test "$marker" = 1
 
     - name: curl from RHDH Container (for troubleshooting)
