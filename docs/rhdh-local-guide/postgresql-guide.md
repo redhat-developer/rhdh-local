@@ -17,7 +17,9 @@ The examples below use `podman` and `podman compose`. If you use Docker, replace
    podman login registry.redhat.io
    ```
 
-2. Start RHDH with the optional Postgres overlay [`compose-with-db.yaml`](https://github.com/redhat-developer/rhdh-local/blob/main/compose-with-db.yaml). Note that the order of the YAML files is important:
+2. If you have data from an earlier version of RHDH Local, follow [Reuse an existing PostgreSQL volume](#reuse-an-existing-postgresql-volume) before starting the updated overlay.
+
+3. Start RHDH with the optional Postgres overlay [`compose-with-db.yaml`](https://github.com/redhat-developer/rhdh-local/blob/main/compose-with-db.yaml). Note that the order of the YAML files is important:
 
    ```sh
    podman compose -f compose.yaml -f compose-with-db.yaml up -d
@@ -30,6 +32,35 @@ The examples below use `podman` and `podman compose`. If you use Docker, replace
    ```
 
    The overlay sets `WITH_POSTGRES=true` on the `rhdh` service. On startup, RHDH loads the Postgres `backend.database` config from [`app-config.db.yaml`](https://github.com/redhat-developer/rhdh-local/blob/main/configs/app-config/app-config.db.yaml) after the default SQLite settings. You do not need to edit [`app-config.local.yaml`](https://github.com/redhat-developer/rhdh-local/blob/main/configs/app-config/app-config.local.example.yaml) for basic Postgres use.
+
+The overlay uses a project-scoped named volume. Use the same Compose project name and overlay files on each invocation so a normal `down` followed by `up` reuses the database. For a fresh installation, `down --volumes` deletes the managed database volume.
+
+### Reuse an existing PostgreSQL volume
+
+Earlier overlays created an anonymous database volume. Before replacing the old `db` container, stop RHDH and any other database writers, back up PostgreSQL, and record the volume attached to its data directory. Keep the same PostgreSQL image version while switching the mount.
+
+```sh
+podman inspect db --format '{{range .Mounts}}{{if eq .Destination "/var/lib/pgsql/data"}}{{.Name}}{{end}}{{end}}'
+```
+
+If this prints an empty name or the old container is already gone, locate and verify the original volume or restore a verified database backup before proceeding.
+
+Add the following to your local `compose.postgres-volume.local.yaml`, replacing the example name with the exact volume name from inspection. Marking the volume external makes Compose require that it already exists and keeps it outside the project's volume cleanup.
+
+```yaml
+volumes:
+  postgres-data:
+    external: true
+    name: REPLACE_WITH_EXISTING_VOLUME_NAME
+```
+
+Start the updated stack with all three files. Include this override on subsequent Compose commands, including the PostgreSQL upgrade steps below. Keep any other overlays you already use.
+
+```sh
+podman compose -f compose.yaml -f compose-with-db.yaml -f compose.postgres-volume.local.yaml up -d
+```
+
+Inspect the recreated container to confirm it uses the original volume. Verify a known catalog entry or database row before resuming writes.
 
 ### Optional database overrides
 
