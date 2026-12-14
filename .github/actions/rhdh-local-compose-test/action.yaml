@@ -358,7 +358,7 @@ runs:
     - name: Check the demo as Guest
       if: ${{ env.SKIP_TEST != 'true' && startsWith(inputs.compose_config_name, 'demo') }}
       shell: bash
-      run: ./tests/validate-demo.sh
+      run: node tests/validate-demo.ts
 
     - name: curl from RHDH Container (for troubleshooting)
       if: ${{ failure() && env.SKIP_TEST != 'true' }}

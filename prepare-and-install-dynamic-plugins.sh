@@ -35,7 +35,7 @@ NPMRC_PATH="/opt/app-root/src/configs/.npmrc"
 # The installer resolves ref:// only in the main list, so the demo renders one
 # list instead of using includes. User overrides are ignored for repeatability.
 DEMO_DYNAMIC_PLUGINS="/opt/app-root/src/dynamic-plugins-root/demo-dynamic-plugins.yaml"
-DEMO_RENDERER="/opt/app-root/src/prepare-demo.js"
+DEMO_RENDERER="/opt/app-root/src/prepare-demo.mts"
 
 if [[ "${RHDH_DEMO:-}" == "true" ]]; then
     if [[ -f "$DYNAMIC_PLUGINS_OVERRIDE" ]]; then

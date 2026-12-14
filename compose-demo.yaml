@@ -11,7 +11,8 @@
 services:
   install-dynamic-plugins:
     volumes:
-      - ./scripts/prepare-demo.js:/opt/app-root/src/prepare-demo.js:ro,Z
+      # .mts runs as an ES module; the image's package.json sets no module type.
+      - ./scripts/prepare-demo.ts:/opt/app-root/src/prepare-demo.mts:ro,Z
     environment:
       RHDH_DEMO: "true"
 
