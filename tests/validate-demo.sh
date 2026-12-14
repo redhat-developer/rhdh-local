@@ -8,7 +8,8 @@ entity=component/default/rhdh-local-demo
 token=$(curl -fsS --max-time 15 "$url/api/auth/guest/refresh" | jq -er '.backstageIdentity.token')
 
 get() {
-    curl -fsS --max-time 15 -H "Authorization: Bearer $token" "$url/api/$1"
+    local path=$1
+    curl -fsS --max-time 15 -H "Authorization: Bearer $token" "$url/api/$path"
 }
 
 # Catalog ingestion and Scorecard's first scheduled collection are asynchronous.

@@ -37,18 +37,18 @@ NPMRC_PATH="/opt/app-root/src/configs/.npmrc"
 DEMO_DYNAMIC_PLUGINS="/opt/app-root/src/dynamic-plugins-root/demo-dynamic-plugins.yaml"
 DEMO_RENDERER="/opt/app-root/src/prepare-demo.js"
 
-if [ "${RHDH_DEMO:-}" = "true" ]; then
-    if [ -f "$DYNAMIC_PLUGINS_OVERRIDE" ]; then
+if [[ "${RHDH_DEMO:-}" == "true" ]]; then
+    if [[ -f "$DYNAMIC_PLUGINS_OVERRIDE" ]]; then
         echo "[warn] Demo mode ignores $DYNAMIC_PLUGINS_OVERRIDE"
     fi
-    if [ ! -f "$DEMO_RENDERER" ]; then
+    if [[ ! -f "$DEMO_RENDERER" ]]; then
         echo "[error] $DEMO_RENDERER is missing; start the demo through the compose-demo.yaml overlay" >&2
         exit 1
     fi
     echo "Demo mode: rendering the demo dynamic plugins configuration"
     node "$DEMO_RENDERER"
     ln -sf "$DEMO_DYNAMIC_PLUGINS" "$LINK_TARGET"
-elif [ -f "$DYNAMIC_PLUGINS_OVERRIDE" ]; then
+elif [[ -f "$DYNAMIC_PLUGINS_OVERRIDE" ]]; then
     echo "Using dynamic-plugins.override.yaml"
     ln -sf "$DYNAMIC_PLUGINS_OVERRIDE" "$LINK_TARGET"
 elif [ -f "/opt/app-root/src/configs/dynamic-plugins.yaml" ]; then
