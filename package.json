@@ -7,11 +7,13 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "lint": "tsc -p tsconfig.json && oxlint --deny-warnings scripts tests",
+    "lint": "tsc -p tsconfig.json && oxlint --deny-warnings scripts tests && oxfmt --check scripts tests",
+    "format": "oxfmt scripts tests",
     "test": "node --test \"scripts/**/*.test.ts\" \"tests/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "typescript": "^7.0.2"
   }

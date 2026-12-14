@@ -9,12 +9,15 @@ plugins:
   - package: "oci://ghcr.io/example/old:bs_1.54.9__1.0.0!old"
   # - package: oci://ghcr.io/example/commented:bs_1.0.0__1.0.0
   - package: ref://unpinned
+  - enabled: true
+    package: oci://ghcr.io/example/commented-value:bs_1.0.0__1.0.0 # older
 `;
 
 describe("verify-plugin-pins", () => {
   it("reports only pins built for another Backstage version", () => {
     assert.deepEqual(mismatchedPins(config, "1.57.1"), [
       "oci://ghcr.io/example/old:bs_1.54.9__1.0.0!old",
+      "oci://ghcr.io/example/commented-value:bs_1.0.0__1.0.0",
     ]);
   });
 

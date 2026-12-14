@@ -20,7 +20,6 @@ interface ImageConfig {
 
 const VERSION = /^\d+\.\d+\.\d+$/u;
 const REVISION = /^[0-9a-f]{40}$/u;
-const PACKAGE = /^\s*-?\s*package:\s*['"]?([^'"\s#]+)/u;
 const PIN = /:bs_([^_]+)__/u;
 
 export function versionFromEnv(config: ImageConfig): string | undefined {
@@ -33,11 +32,24 @@ export function revisionFromLabels(config: ImageConfig): string | undefined {
   return revision && REVISION.test(revision) ? revision : undefined;
 }
 
+/** Reads the value of a `package:` line, or `- package:` for a list entry. */
+function packageOf(line: string): string | undefined {
+  let rest = line.trim();
+  if (rest.startsWith("-")) rest = rest.slice(1).trimStart();
+  if (!rest.startsWith("package:")) return undefined;
+  const value = rest
+    .slice("package:".length)
+    .split("#")[0]
+    ?.trim()
+    .replace(/^['"]|['"]$/gu, "");
+  return value || undefined;
+}
+
 /** Returns the pinned packages in a plugin configuration that do not match the version. */
 export function mismatchedPins(text: string, version: string): string[] {
   return text
     .split("\n")
-    .map((line) => PACKAGE.exec(line)?.[1])
+    .map(packageOf)
     .filter((pkg): pkg is string => pkg !== undefined)
     .filter((pkg) => {
       const pin = PIN.exec(pkg)?.[1];
@@ -84,7 +96,7 @@ async function main(args: string[]): Promise<number> {
     version = await backstageJsonVersion(revision);
   }
   if (!VERSION.test(version)) {
-    console.error(`Invalid Backstage version: ${version}`);
+    console.error(`The Backstage version of ${image} is not X.Y.Z`);
     return 1;
   }
 
