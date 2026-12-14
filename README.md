@@ -83,6 +83,7 @@ If you would like to change your RHDH-Local setup, or add additional features or
 5. [Orchestrator Workflow Guide](./orchestrator/README.md) - using Orchestrator with RHDH to develop workflows.
 6. [Developer Hub Intelligent Assistant Guide](./docs/intelligent-assistant/working-with-intelligent-assistant.md) - configuring an LLM provider for the built-in Developer Hub Intelligent Assistant.
 7. [Developer Hub Intelligent Assistant Maintainer Guide](./docs/intelligent-assistant/maintaining-intelligent-assistant.md) - maintaining and syncing Lightspeed Core configuration files.
+8. [Demo Guide](docs/rhdh-local-guide/demo.md) - starting a preconfigured demo with `make start OVERLAYS=demo`.
 
 ## Contributing and reporting issues
 

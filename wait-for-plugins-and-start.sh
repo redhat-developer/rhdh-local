@@ -22,6 +22,9 @@ LEGACY_USER_APP_CONFIG="configs/app-config.local.yaml"
 
 USERS_OVERRIDE="configs/catalog-entities/users.override.yaml"
 
+COMPONENTS_LOCATION="/opt/app-root/src/configs/catalog-entities/components.override.yaml"
+DEMO_COMPONENTS="configs/demo/components.yaml"
+
 mkdir -p generated
 
 # Copy TechDocs source files into a writable workdir for in-place mkdocs.yaml updates
@@ -49,9 +52,24 @@ while [[ ! -f "$DYNAMIC_PLUGINS_CONFIG" ]] || [[ -f "$DYNAMIC_PLUGINS_LOCK" ]]; 
 done
 
 # Apply overrides by replacing target paths in the patched config
-if [[ -f "$USERS_OVERRIDE" ]]; then
+if [[ -f "$USERS_OVERRIDE" && "${RHDH_DEMO:-}" == "true" ]]; then
+  echo "[warn] Demo mode ignores $USERS_OVERRIDE"
+elif [[ -f "$USERS_OVERRIDE" ]]; then
   echo "Applying users override"
   sed -i "s|/opt/app-root/src/configs/catalog-entities/users.yaml|/opt/app-root/src/$USERS_OVERRIDE|" "$PATCHED_APP_CONFIG"
+fi
+
+# The demo always uses its sample component, even when components.override.yaml exists.
+if [[ "${RHDH_DEMO:-}" == "true" ]]; then
+  if [[ -f "$DEMO_COMPONENTS" ]]; then
+    echo "Applying demo catalog components: $DEMO_COMPONENTS"
+    sed -i "s|$COMPONENTS_LOCATION|/opt/app-root/src/$DEMO_COMPONENTS|" "$PATCHED_APP_CONFIG"
+    if ! grep -q "/opt/app-root/src/$DEMO_COMPONENTS" "$PATCHED_APP_CONFIG"; then
+      echo "[warn] $COMPONENTS_LOCATION is not in $PATCHED_APP_CONFIG; the demo component will not load"
+    fi
+  else
+    echo "[warn] RHDH_DEMO is set but $DEMO_COMPONENTS is missing; using the default components location"
+  fi
 fi
 
 # Auto-wire Postgres when compose-with-db sets WITH_POSTGRES=true.

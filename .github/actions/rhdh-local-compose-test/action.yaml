@@ -248,7 +248,7 @@ runs:
     # Orchestrator plugins must be added directly to the override file.
     # See orchestrator/README.md#setup-orchestrator-and-workflow-examples
     - name: Add orchestrator plugins to dynamic-plugins override
-      if: ${{ env.SKIP_TEST != 'true' && contains(inputs.compose_config_name, 'orchestrator') }}
+      if: ${{ env.SKIP_TEST != 'true' && inputs.compose_config_name == 'orchestrator-workflow' }}
       shell: bash
       run: |
         OVERRIDE="configs/dynamic-plugins/dynamic-plugins.override.yaml"
@@ -343,7 +343,22 @@ runs:
     - name: Validate loaded plugins
       if: ${{ env.SKIP_TEST != 'true' }}
       shell: bash
-      run: ./tests/validate-loaded-plugins.sh
+      env:
+        CONFIG: ${{ inputs.compose_config_name }}
+      run: |
+        extra=()
+        if [[ "$CONFIG" == demo* ]]; then
+          extra+=(configs/demo/plugins/*.yaml)
+          if [[ "$CONFIG" == demo-orchestrator ]]; then
+            extra+=(orchestrator/configs/dynamic-plugins/dynamic-plugins.yaml)
+          fi
+        fi
+        ./tests/validate-loaded-plugins.sh "${extra[@]}"
+
+    - name: Check the demo as Guest
+      if: ${{ env.SKIP_TEST != 'true' && startsWith(inputs.compose_config_name, 'demo') }}
+      shell: bash
+      run: ./tests/validate-demo.sh
 
     - name: curl from RHDH Container (for troubleshooting)
       if: ${{ failure() && env.SKIP_TEST != 'true' }}

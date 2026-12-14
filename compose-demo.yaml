@@ -1,0 +1,21 @@
+# This Compose file is not usable on its own.
+# It needs to be used alongside the default compose.yaml file,
+# since it overrides the containers defined in the latter.
+#
+# It adds the plugins in configs/demo/plugins and the sample component in
+# configs/demo/components.yaml. Your *.override.yaml files are not used.
+#
+# You can run `[podman|docker] compose -f compose.yaml -f compose-demo.yaml config`
+# to view the effective merged config.
+
+services:
+  install-dynamic-plugins:
+    volumes:
+      - ./scripts/prepare-demo.js:/opt/app-root/src/prepare-demo.js:ro,Z
+    environment:
+      RHDH_DEMO: "true"
+
+  rhdh:
+    environment:
+      RHDH_DEMO: "true"
+      SEGMENT_TEST_MODE: "true"

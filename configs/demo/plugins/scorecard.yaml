@@ -1,0 +1,33 @@
+# Scorecard for the demo component. Filecheck needs no credentials; the other
+# providers stay disabled until a Test Day sets up their services.
+plugins:
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard
+    enabled: true
+
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard-backend
+    enabled: true
+
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard-backend-module-filecheck
+    enabled: true
+    pluginConfig:
+      scorecard:
+        metricProviders:
+          filecheck:
+            fileExistence:
+              options:
+                files:
+                  readme: README.md
+                  license: LICENSE
+                  codeowners: .github/CODEOWNERS
+
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard-backend-module-github
+    enabled: false # requires a GitHub token
+
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard-backend-module-jira
+    enabled: false # requires a Jira instance
+
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard-backend-module-sonarqube
+    enabled: false # requires a SonarQube instance and credentials
+
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard-backend-module-dependabot
+    enabled: false # requires GitHub credentials

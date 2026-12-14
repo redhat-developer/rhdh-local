@@ -64,6 +64,19 @@ jobs:
             cliArgs: "-f compose.yaml -f compose-with-db.yaml"
           - name: "orchestrator-workflow"
             cliArgs: "-f compose.yaml -f orchestrator/compose.yaml"
+        include:
+          - os: ubuntu-24.04
+            tool: docker
+            userConfig: "false"
+            composeConfig:
+              name: demo
+              cliArgs: "-f compose.yaml -f compose-demo.yaml"
+          - os: ubuntu-24.04
+            tool: podman
+            userConfig: "false"
+            composeConfig:
+              name: demo
+              cliArgs: "-f compose.yaml -f compose-demo.yaml"
 
     name: "${{ matrix.tool }} compose - ${{ matrix.composeConfig.name }}${{ matrix.os != 'ubuntu-24.04' && format(' - {0}', matrix.os) || '' }}${{ matrix.userConfig == 'true' && ' - user config' || '' }}"
     runs-on: ${{ matrix.os }}
@@ -88,6 +101,8 @@ jobs:
         with:
           files: |
             compose*.yaml
+            Makefile
+            scripts/prepare-demo.*
             default.env
             mkdocs.yaml
             catalog-info.yaml
