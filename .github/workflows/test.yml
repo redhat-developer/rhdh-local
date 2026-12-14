@@ -1,6 +1,12 @@
 name: CI
 
 on:
+  workflow_dispatch:
+    inputs:
+      chart:
+        description: "Exact Test Day chart tag (for example 2.2-164-CI)"
+        required: true
+        type: string
   push:
     branches:
       - main
@@ -13,11 +19,12 @@ on:
       - release-[0-9]+.[0-9]+
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.chart || 'ci' }}
   cancel-in-progress: true
 
 jobs:
   lint:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     steps:
@@ -33,6 +40,12 @@ jobs:
           files: |
             **/compose*.yaml
             .github/workflows/test.yml
+            scripts/prepare-test-day.sh
+            tests/prepare-test-day.test.sh
+
+      - name: Check Test Day instructions
+        if: steps.changed-files.outputs.any_changed == 'true'
+        run: ./tests/prepare-test-day.test.sh
 
       - name: Lint
         if: steps.changed-files.outputs.any_changed == 'true'
@@ -41,6 +54,7 @@ jobs:
           npx --yes dclint .
 
   test:
+    if: github.event_name != 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -131,3 +145,46 @@ jobs:
           compose_cli_args: ${{ matrix.composeConfig.cliArgs }}
           compose_config_name: ${{ matrix.composeConfig.name }}
           user_config_enabled: ${{ matrix.userConfig }}
+
+  # Resolve the pair once, so both architectures test the same immutable images.
+  prepare-test-day:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    outputs:
+      hub: ${{ steps.pins.outputs.RHDH_IMAGE }}
+      catalog: ${{ steps.pins.outputs.CATALOG_INDEX_IMAGE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: pins
+        env:
+          CHART: ${{ inputs.chart }}
+        run: |
+          ./scripts/prepare-test-day.sh "$CHART" --env >> "$GITHUB_OUTPUT"
+
+  test-day:
+    needs: prepare-test-day
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Pin both Test Day images
+        env:
+          HUB: ${{ needs.prepare-test-day.outputs.hub }}
+          CATALOG: ${{ needs.prepare-test-day.outputs.catalog }}
+        run: |
+          printf 'RHDH_IMAGE=%s\nCATALOG_INDEX_IMAGE=%s\n' "${HUB:?}" "${CATALOG:?}" > .env
+          echo "Testing $GITHUB_SHA with $HUB and $CATALOG" >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/rhdh-local-compose-test
+        with:
+          git_ref: ${{ github.sha }}
+          container_tool: docker
+          compose_cli_args: "-f compose.yaml -f compose-demo.yaml"
+          compose_config_name: demo
+          user_config_enabled: "false"
