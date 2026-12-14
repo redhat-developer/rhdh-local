@@ -39,3 +39,6 @@ generated/
 *.swp
 *.swo
 .vscode/
+
+# TypeScript script dependencies
+node_modules/

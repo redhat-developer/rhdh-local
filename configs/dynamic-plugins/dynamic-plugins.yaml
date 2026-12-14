@@ -15,7 +15,7 @@ plugins:
     enabled: true
 
   # Quay plugins
-  # Verify the Backstage version with scripts/verify-plugin-pins.sh.
+  # Verify the Backstage version with scripts/verify-plugin-pins.ts.
   - package: 'oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-quay-backend:bs_1.57.1__1.20.0'
     enabled: true
 

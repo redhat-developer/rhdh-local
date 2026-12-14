@@ -194,6 +194,12 @@ runs:
         CLI_ARGS: ${{ inputs.compose_cli_args }}
       run: ./tests/validate-intelligent-assistant-compose.sh
 
+    - name: Set up Node.js for the TypeScript scripts
+      if: ${{ env.SKIP_TEST != 'true' }}
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
     - name: Check plugin pins against the selected RHDH image
       if: ${{ env.SKIP_TEST != 'true' }}
       shell: bash
@@ -203,7 +209,7 @@ runs:
       run: |
         image=$("$TOOL" compose $CLI_ARGS config --format json | jq -er '.services.rhdh.image')
         "$TOOL" pull "$image"
-        ./scripts/verify-plugin-pins.sh "$image"
+        node scripts/verify-plugin-pins.ts "$image"
 
     - name: Add user-specific configuration
       if: ${{ env.SKIP_TEST != 'true' && inputs.user_config_enabled == 'true' }}
