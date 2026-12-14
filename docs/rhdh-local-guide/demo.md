@@ -53,16 +53,16 @@ With `OVERLAYS="demo orchestrator"`, both instances use the `sonataflow` contain
 
 ## Test Day
 
-Before a Test Day, the host prints the setup commands for an exact release candidate chart from a clean checkout of the tested commit:
+Before a Test Day, the host prints the setup commands for an exact release candidate chart from a clean checkout of the tested commit. This needs Node.js 22.18 or later, Helm and a one-time `npm ci`:
 
 === "Podman"
     ```bash
-    ./scripts/prepare-test-day.sh 2.2-164-CI
+    node scripts/prepare-test-day.ts 2.2-164-CI
     ```
 
 === "Docker"
     ```bash
-    TOOL=docker ./scripts/prepare-test-day.sh 2.2-164-CI
+    TOOL=docker node scripts/prepare-test-day.ts 2.2-164-CI
     ```
 
 The commands clone RHDH Local into a new `rhdh-test-day` directory, check out the tested commit, write a `.env` with the hub and plugin catalog image digests from that chart, and start the demo. They stop instead of overwriting an existing directory or `.env`.

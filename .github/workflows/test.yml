@@ -40,12 +40,6 @@ jobs:
           files: |
             **/compose*.yaml
             .github/workflows/test.yml
-            scripts/prepare-test-day.sh
-            tests/prepare-test-day.test.sh
-
-      - name: Check Test Day instructions
-        if: steps.changed-files.outputs.any_changed == 'true'
-        run: ./tests/prepare-test-day.test.sh
 
       - name: Lint
         if: steps.changed-files.outputs.any_changed == 'true'
@@ -157,11 +151,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - id: pins
         env:
           CHART: ${{ inputs.chart }}
         run: |
-          ./scripts/prepare-test-day.sh "$CHART" --env >> "$GITHUB_OUTPUT"
+          node scripts/prepare-test-day.ts "$CHART" --env >> "$GITHUB_OUTPUT"
 
   test-day:
     needs: prepare-test-day
