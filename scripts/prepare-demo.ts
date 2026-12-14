@@ -13,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { parse, stringify } from "yaml";
 
 interface Plugin {
@@ -34,7 +35,8 @@ export function parseConfig(file: string, text: string): PluginConfig {
   const config = parse(text) as Partial<PluginConfig> | null;
   if (!Array.isArray(config?.plugins)) throw new Error(`${file} has no "plugins" list`);
   for (const plugin of config.plugins) {
-    if (typeof plugin?.package !== "string") throw new Error(`${file}: every plugin needs a package`);
+    if (typeof plugin?.package !== "string")
+      throw new Error(`${file}: every plugin needs a package`);
   }
   return config as PluginConfig;
 }
@@ -68,10 +70,14 @@ function main(): void {
   const baseFile = env.DEMO_BASE_CONFIG || `${root}/configs/dynamic-plugins/dynamic-plugins.yaml`;
   const fragmentsDir = env.DEMO_FRAGMENTS_DIR || `${root}/configs/demo/plugins`;
   const orchestratorFile =
-    env.DEMO_ORCHESTRATOR_CONFIG || `${root}/orchestrator/configs/dynamic-plugins/dynamic-plugins.yaml`;
+    env.DEMO_ORCHESTRATOR_CONFIG ||
+    `${root}/orchestrator/configs/dynamic-plugins/dynamic-plugins.yaml`;
   const outputFile = env.DEMO_OUTPUT || `${root}/dynamic-plugins-root/demo-dynamic-plugins.yaml`;
 
-  const read = (file: string): Source => ({ file, config: parseConfig(file, readFileSync(file, "utf8")) });
+  const read = (file: string): Source => ({
+    file,
+    config: parseConfig(file, readFileSync(file, "utf8")),
+  });
   const fragments = readdirSync(fragmentsDir)
     .filter((name) => name.endsWith(".yaml"))
     .sort()

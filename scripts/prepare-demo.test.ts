@@ -24,7 +24,10 @@ describe("prepare-demo", () => {
 
   it("rejects a package listed twice", () => {
     const demo = source("demo.yaml", "plugins:\n  - package: ref://a\n");
-    assert.throws(() => renderDemoConfig(base, [demo]), /ref:\/\/a is in both base.yaml and demo.yaml/u);
+    assert.throws(
+      () => renderDemoConfig(base, [demo]),
+      /ref:\/\/a is in both base.yaml and demo.yaml/u,
+    );
   });
 
   it("requires the catalog index defaults", () => {
@@ -44,7 +47,14 @@ describe("prepare-demo", () => {
     const read = (file: string) => source(file, readFileSync(file, "utf8"));
     const fragments = readdirSync(dir).map((name) => read(`${dir}/${name}`));
     fragments.push(read("orchestrator/configs/dynamic-plugins/dynamic-plugins.yaml"));
-    const rendered = renderDemoConfig(read("configs/dynamic-plugins/dynamic-plugins.yaml"), fragments);
-    assert.ok(rendered.plugins.some((plugin) => plugin.package.endsWith("scorecard-backend-module-filecheck")));
+    const rendered = renderDemoConfig(
+      read("configs/dynamic-plugins/dynamic-plugins.yaml"),
+      fragments,
+    );
+    assert.ok(
+      rendered.plugins.some((plugin) =>
+        plugin.package.endsWith("scorecard-backend-module-filecheck"),
+      ),
+    );
   });
 });

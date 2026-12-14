@@ -31,22 +31,37 @@ const isTrue = (value: unknown) => value === true || value === 1;
 const isFalse = (value: unknown) => value === false || value === 0;
 
 function filecheckReady(metrics: Metric[]): boolean {
-  const value = (id: string) => metrics.find((metric) => metric.id === id && metric.status === "success")?.result?.value;
-  return isTrue(value("filecheck.readme")) && isTrue(value("filecheck.license")) && isFalse(value("filecheck.codeowners"));
+  const value = (id: string) =>
+    metrics.find((metric) => metric.id === id && metric.status === "success")?.result?.value;
+  return (
+    isTrue(value("filecheck.readme")) &&
+    isTrue(value("filecheck.license")) &&
+    isFalse(value("filecheck.codeowners"))
+  );
 }
 
-const { backstageIdentity } = (await getJson("auth/guest/refresh")) as { backstageIdentity: { token: string } };
+const { backstageIdentity } = (await getJson("auth/guest/refresh")) as {
+  backstageIdentity: { token: string };
+};
 const token = backstageIdentity.token;
 let metrics: Metric[] = [];
 
 // Catalog ingestion and Scorecard's first scheduled collection are asynchronous.
 for (let attempt = 1; attempt <= attempts; attempt++) {
   try {
-    const component = (await getJson(`catalog/entities/by-name/${entity}`, token)) as { metadata?: { name?: string } };
+    const component = (await getJson(`catalog/entities/by-name/${entity}`, token)) as {
+      metadata?: { name?: string };
+    };
     const packages = (await getJson("extensions/packages?limit=1", token)) as { items?: unknown[] };
     metrics = (await getJson(`scorecard/metrics/catalog/${entity}`, token)) as Metric[];
-    if (component.metadata?.name === "rhdh-local-demo" && (packages.items?.length ?? 0) > 0 && filecheckReady(metrics)) {
-      console.log("Guest can read the demo component, Extensions catalog and all three Filecheck results.");
+    if (
+      component.metadata?.name === "rhdh-local-demo" &&
+      (packages.items?.length ?? 0) > 0 &&
+      filecheckReady(metrics)
+    ) {
+      console.log(
+        "Guest can read the demo component, Extensions catalog and all three Filecheck results.",
+      );
       process.exit(0);
     }
   } catch (error) {
@@ -56,6 +71,14 @@ for (let attempt = 1; attempt <= attempts; attempt++) {
   await sleep(5_000);
 }
 
-console.error("ERROR: Expected README.md and LICENSE to exist and .github/CODEOWNERS to be missing.");
-console.error(JSON.stringify(metrics.map(({ id, status, result }) => ({ id, status, value: result?.value })), null, 2));
+console.error(
+  "ERROR: Expected README.md and LICENSE to exist and .github/CODEOWNERS to be missing.",
+);
+console.error(
+  JSON.stringify(
+    metrics.map(({ id, status, result }) => ({ id, status, value: result?.value })),
+    null,
+    2,
+  ),
+);
 process.exitCode = 1;
