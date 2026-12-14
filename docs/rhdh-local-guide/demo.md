@@ -53,7 +53,7 @@ With `OVERLAYS="demo orchestrator"`, both instances use the `sonataflow` contain
 
 ## Test Day
 
-Before a Test Day, the host prints the setup commands for an exact release candidate chart from a clean checkout of the tested commit. This needs Node.js 22.18 or later, Helm and a one-time `npm ci`:
+Before a Test Day, the host prints the setup commands for an exact release candidate chart from a clean checkout of the tested commit. This needs Node.js 22.18 or later and a one-time `npm ci --ignore-scripts`:
 
 === "Podman"
     ```bash
