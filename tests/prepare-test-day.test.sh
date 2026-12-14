@@ -3,7 +3,7 @@
 set -euo pipefail
 
 prepare="$PWD/scripts/prepare-test-day.sh"
-commit=$(git rev-parse HEAD)
+COMMIT=$(git rev-parse HEAD)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
@@ -37,7 +37,7 @@ cat > git <<'EOF'
 set -euo pipefail
 case "$1" in
   clone) mkdir "$3" ;;
-  checkout) [[ "$*" == "checkout --detach $commit" ]] ;;
+  checkout) [[ "$*" == "checkout --detach $COMMIT" ]] ;;
   *) exit 1 ;;
 esac
 EOF
@@ -49,9 +49,9 @@ diff -u ../expected .env
 touch started
 EOF
 chmod +x git make
-export commit
+export COMMIT
 RHDH_IMAGE=stale bash start.sh
-test -f rhdh-test-day/started
+[[ -f rhdh-test-day/started ]]
 echo "user settings" > rhdh-test-day/.env
 if bash start.sh; then exit 1; fi
 grep -qx 'user settings' rhdh-test-day/.env
@@ -61,7 +61,7 @@ for digest in "$hub" "$catalog"; do
   for bad in missing 'sha256:abc' "\$(bad)"; do
     sed "s/$digest/$bad/" values.yaml > invalid
     if VALUES=invalid "$prepare" 2.2-164-CI --env > output; then exit 1; fi
-    test ! -s output
+    [[ ! -s output ]]
   done
 done
 echo "Test Day instructions passed"
