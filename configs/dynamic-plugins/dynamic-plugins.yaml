@@ -15,24 +15,12 @@ plugins:
     enabled: true
 
   # Quay plugins
-  - package: 'oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-quay-backend:bs_1.52.0__1.17.0'
+  # Verify the Backstage version with scripts/verify-plugin-pins.sh.
+  - package: 'oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-quay-backend:bs_1.57.1__1.20.0'
     enabled: true
 
-  - package: 'oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-quay:bs_1.52.0__1.37.1'
+  - package: 'oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-quay:bs_1.57.1__1.40.0'
     enabled: true
-    pluginConfig:
-      dynamicPlugins:
-        frontend:
-          backstage-community.plugin-quay:
-            mountPoints:
-              - mountPoint: entity.page.image-registry/cards
-                importName: QuayPage
-                config:
-                  layout:
-                    gridColumn: 1 / -1
-                  if:
-                    anyOf:
-                      - isQuayAvailable
 
   # Scaffolder Github plugin - used by Dynamic Plugin Software Templates
   - package: ref://backstage-plugin-scaffolder-backend-module-github

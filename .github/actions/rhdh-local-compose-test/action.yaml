@@ -194,6 +194,17 @@ runs:
         CLI_ARGS: ${{ inputs.compose_cli_args }}
       run: ./tests/validate-intelligent-assistant-compose.sh
 
+    - name: Check plugin pins against the selected RHDH image
+      if: ${{ env.SKIP_TEST != 'true' }}
+      shell: bash
+      env:
+        TOOL: ${{ inputs.container_tool }}
+        CLI_ARGS: ${{ inputs.compose_cli_args }}
+      run: |
+        image=$("$TOOL" compose $CLI_ARGS config --format json | jq -er '.services.rhdh.image')
+        "$TOOL" pull "$image"
+        ./scripts/verify-plugin-pins.sh "$image"
+
     - name: Add user-specific configuration
       if: ${{ env.SKIP_TEST != 'true' && inputs.user_config_enabled == 'true' }}
       shell: bash
