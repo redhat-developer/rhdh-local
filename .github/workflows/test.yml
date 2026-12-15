@@ -187,3 +187,27 @@ jobs:
           compose_cli_args: "-f compose.yaml -f compose-demo.yaml"
           compose_config_name: demo
           user_config_enabled: "false"
+
+  # Publish the commands only after both architectures passed the same images,
+  # so participants never install a build that CI did not test.
+  test-day-commands:
+    needs: [prepare-test-day, test-day]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Publish the Test Day commands
+        env:
+          CHART: ${{ inputs.chart }}
+          RHDH_IMAGE: ${{ needs.prepare-test-day.outputs.hub }}
+          CATALOG_INDEX_IMAGE: ${{ needs.prepare-test-day.outputs.catalog }}
+          COMMIT: ${{ github.sha }}
+        run: node scripts/prepare-test-day.ts "$CHART" --commands >> "$GITHUB_STEP_SUMMARY"

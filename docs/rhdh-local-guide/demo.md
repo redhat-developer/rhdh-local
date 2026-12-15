@@ -53,18 +53,18 @@ With `OVERLAYS="demo orchestrator"`, both instances use the `sonataflow` contain
 
 ## Test Day
 
-Before a Test Day, the host prints the setup commands for an exact release candidate chart from a clean checkout of the tested commit. This needs Node.js 22.18 or later and a one-time `npm ci --ignore-scripts`:
+Before a Test Day, the host publishes the setup commands for an exact release candidate chart. The commands come from the CI run that tested that chart, so participants get the build that already passed on AMD64 and ARM64:
 
-=== "Podman"
+1. Push the commit to a branch in `redhat-developer/rhdh-local`.
+2. Start the **CI** workflow on that branch with the chart tag. You can run it from the repository:
+
     ```bash
-    node scripts/prepare-test-day.ts 2.2-164-CI
+    gh workflow run CI --repo redhat-developer/rhdh-local --ref <branch> -f chart=2.2-164-CI
     ```
 
-=== "Docker"
-    ```bash
-    TOOL=docker node scripts/prepare-test-day.ts 2.2-164-CI
-    ```
+    Or open the Actions tab, select **CI**, choose **Run workflow** and enter the chart tag.
+3. Wait until both `test-day` jobs pass. They start the demo with the chart's hub and plugin catalog images pinned by digest, then check Guest sign-in, the loaded plugins, Extensions and the Filecheck results.
+4. Copy the Podman or Docker block from the run summary and share it with the participants.
 
-The commands clone RHDH Local into a new `rhdh-test-day` directory, check out the tested commit, write a `.env` with the hub and plugin catalog image digests from that chart, and start the demo. They stop instead of overwriting an existing directory or `.env`.
+Participants need only `git` and `make`. Their block clones RHDH Local into a new `rhdh-test-day` directory, checks out the tested commit, writes a `.env` with the tested image digests, and starts the demo under its own Compose project, `rhdh-test-day-<chart>`. It stops instead of overwriting an existing directory or `.env`, and it refuses to start while volumes from an earlier Test Day run still exist; it prints the `make clean` command that removes them.
 
-The host must push the commit and run the **CI** workflow with the chart tag before sharing the commands. The workflow starts the demo with both images on AMD64 and ARM64 and checks Guest sign-in, the loaded plugins, Extensions and the Filecheck results.

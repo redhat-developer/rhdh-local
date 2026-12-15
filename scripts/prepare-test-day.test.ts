@@ -4,20 +4,30 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-import { participantBlock, pins, valuesFromChartArchive } from "./prepare-test-day.ts";
+import {
+  demoProject,
+  participantBlock,
+  pins,
+  testDayCommands,
+  valuesFromChartArchive,
+} from "./prepare-test-day.ts";
 
-const hub = `sha256:${"1".repeat(64)}`;
-const catalog = `sha256:${"2".repeat(64)}`;
+const hubDigest = `sha256:${"1".repeat(64)}`;
+const catalogDigest = `sha256:${"2".repeat(64)}`;
+const hub = `quay.io/rhdh/hub@${hubDigest}`;
+const catalog = `quay.io/rhdh/catalog@${catalogDigest}`;
 const commit = "a".repeat(40);
+const project = "rhdh-test-day-2-2-164-ci";
 const values = `
-image: {registry: quay.io, repository: rhdh/hub, digest: ${hub}, tag: mutable}
+image: {registry: quay.io, repository: rhdh/hub, digest: ${hubDigest}, tag: mutable}
 catalogIndex:
-  image: {registry: quay.io, repository: rhdh/catalog, digest: ${catalog}}
+  image: {registry: quay.io, repository: rhdh/catalog, digest: ${catalogDigest}}
 `;
-const env = `RHDH_IMAGE=quay.io/rhdh/hub@${hub}
-CATALOG_INDEX_IMAGE=quay.io/rhdh/catalog@${catalog}
+const env = `RHDH_IMAGE=${hub}
+CATALOG_INDEX_IMAGE=${catalog}
 SEGMENT_TEST_MODE=true`;
 
 describe("prepare-test-day pins", () => {
@@ -26,8 +36,8 @@ describe("prepare-test-day pins", () => {
   });
 
   for (const [name, digest] of [
-    ["hub", hub],
-    ["catalog index", catalog],
+    ["hub", hubDigest],
+    ["catalog index", catalogDigest],
   ] as const) {
     for (const bad of ["missing", "sha256:abc", "$(bad)"]) {
       it(`rejects ${bad} as the ${name} digest`, () => {
@@ -43,6 +53,64 @@ describe("prepare-test-day pins", () => {
     assert.throws(() => participantBlock("2.2", commit, "podman", env));
     assert.throws(() => participantBlock("2.2-164-CI", "HEAD", "podman", env));
     assert.throws(() => participantBlock("2.2-164-CI", commit, "nerdctl", env));
+  });
+
+  it("derives a Compose project from the chart", () => {
+    assert.equal(demoProject("2.2-164-CI"), project);
+    assert.equal(demoProject("2.2-1-CI"), "rhdh-test-day-2-2-1-ci");
+    assert.throws(() => demoProject("2.2"), /exact RC chart tag/u);
+  });
+});
+
+describe("prepare-test-day commands", () => {
+  const markdown = testDayCommands("2.2-164-CI", commit, hub, catalog);
+
+  it("publishes a Podman and a Docker block", () => {
+    assert.match(markdown, /^## RHDH Local Test Day: chart 2\.2-164-CI$/mu);
+    for (const [tool, heading] of [
+      ["podman", "Podman"],
+      ["docker", "Docker"],
+    ] as const) {
+      assert.ok(markdown.includes(`### ${heading}\n\n\`\`\`bash\n`), heading);
+      assert.ok(markdown.includes(`TOOL=${tool} DEMO_PROJECT_NAME=${project}`), tool);
+    }
+    // Both blocks carry the tested commit and the exact .env that pins() writes.
+    assert.equal(markdown.split(env).length - 1, 2);
+    assert.equal(markdown.split(`git checkout --detach ${commit}`).length - 1, 2);
+  });
+
+  it("takes the images from the caller, not from the registry", () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = () => {
+      throw new Error("the commands must not reach the registry");
+    };
+    try {
+      assert.ok(testDayCommands("2.2-164-CI", commit, hub, catalog).includes(hubDigest));
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
+  for (const bad of [
+    "quay.io/rhdh/hub",
+    "quay.io/rhdh/hub@sha256:abc",
+    "quay.io/rhdh/hub@$(bad)",
+    "/rhdh/hub@" + hubDigest,
+    "quay.io/RHDH/hub@" + hubDigest,
+  ]) {
+    it(`rejects ${bad} as an image`, () => {
+      assert.throws(
+        () => testDayCommands("2.2-164-CI", commit, bad, catalog),
+        /Expected registry\/repository@sha256/u,
+      );
+    });
+  }
+
+  it("rejects a commit that is not 40 hex characters", () => {
+    assert.throws(
+      () => testDayCommands("2.2-164-CI", "HEAD", hub, catalog),
+      /Expected a 40-hex commit/u,
+    );
   });
 });
 
@@ -82,44 +150,100 @@ describe("prepare-test-day participant block", () => {
   const dir = mkdtempSync(join(tmpdir(), "prepare-test-day-"));
   after(() => rmSync(dir, { recursive: true, force: true }));
 
-  // Stub git and make, but run the actual paste in Bash.
+  // Stub git, make and the container tool, but run the actual paste in Bash.
   const stub = (name: string, body: string) => {
     writeFileSync(join(dir, name), `#!/usr/bin/env bash\nset -euo pipefail\n${body}\n`);
     chmodSync(join(dir, name), 0o755);
   };
-  stub(
-    "git",
-    `case "$1" in\n  clone) mkdir "$3" ;;\n  checkout) [[ "$*" == "checkout --detach ${commit}" ]] ;;\n  *) exit 1 ;;\nesac`,
-  );
-  stub(
-    "make",
-    `[[ "$*" == "start OVERLAYS=demo TOOL=docker" && -z "\${RHDH_IMAGE:-}" ]]\ntouch started`,
-  );
-  writeFileSync(join(dir, "start.sh"), participantBlock("2.2-164-CI", commit, "docker", env));
   const paste = () =>
     spawnSync("bash", ["start.sh"], {
       cwd: dir,
-      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RHDH_IMAGE: "stale" },
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH}`,
+        RHDH_IMAGE: "stale",
+        CATALOG_INDEX_IMAGE: "stale",
+        VERTEX_AI_CREDENTIALS_PATH: "/home/participant/credentials.json",
+        COMPOSE_DISABLE_ENV_FILE: "1",
+      },
       encoding: "utf8",
     });
+  const setup = (
+    git = `case "$1" in
+  clone) mkdir "$3" ;;
+  checkout) [[ "$*" == "checkout --detach ${commit}" ]] ;;
+  *) exit 1 ;;
+esac`,
+  ) => {
+    rmSync(join(dir, "rhdh-test-day"), { recursive: true, force: true });
+    rmSync(join(dir, "calls"), { force: true });
+    stub("git", git);
+    stub(
+      "docker",
+      `[[ "$*" == "volume ls -q --filter label=com.docker.compose.project=${project}" ]]`,
+    );
+    stub(
+      "make",
+      `printf '%s\\n' "$*" >> '${dir}/calls'
+[[ -z "\${RHDH_IMAGE:-}\${CATALOG_INDEX_IMAGE:-}\${VERTEX_AI_CREDENTIALS_PATH:-}\${COMPOSE_DISABLE_ENV_FILE:-}" ]]
+[[ "$*" == "start OVERLAYS=demo TOOL=docker DEMO_PROJECT_NAME=${project}" ]]`,
+    );
+    writeFileSync(join(dir, "start.sh"), participantBlock("2.2-164-CI", commit, "docker", env));
+  };
 
-  it("clones the commit, writes the pins and starts the demo", () => {
+  it("clones the tested commit, writes the pins and starts the demo", () => {
+    setup();
     assert.equal(paste().status, 0);
     assert.equal(readFileSync(join(dir, "rhdh-test-day/.env"), "utf8"), `${env}\n`);
-    assert.ok(existsSync(join(dir, "rhdh-test-day/started")));
+    assert.equal(
+      readFileSync(join(dir, "calls"), "utf8"),
+      `start OVERLAYS=demo TOOL=docker DEMO_PROJECT_NAME=${project}\n`,
+    );
   });
 
   it("never overwrites an existing directory or .env", () => {
+    setup();
+    assert.equal(paste().status, 0);
     writeFileSync(join(dir, "rhdh-test-day/.env"), "user settings\n");
     assert.notEqual(paste().status, 0);
     assert.equal(readFileSync(join(dir, "rhdh-test-day/.env"), "utf8"), "user settings\n");
 
-    rmSync(join(dir, "rhdh-test-day"), { recursive: true });
-    stub(
-      "git",
-      'case "$1" in\n  clone) mkdir "$3"; echo "user settings" > "$3/.env" ;;\n  *) ;;\nesac',
-    );
+    setup('case "$1" in\n  clone) mkdir "$3"; echo "user settings" > "$3/.env" ;;\n  *) ;;\nesac');
     assert.notEqual(paste().status, 0);
     assert.equal(readFileSync(join(dir, "rhdh-test-day/.env"), "utf8"), "user settings\n");
+  });
+
+  it("refuses to reuse the volumes of an earlier run", () => {
+    setup();
+    stub("docker", "echo test-day-volume");
+    const result = paste();
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Volumes for rhdh-test-day-2-2-164-ci already exist/u);
+    assert.ok(
+      result.stderr.includes(`make clean OVERLAYS=demo TOOL=docker DEMO_PROJECT_NAME=${project}`),
+    );
+    assert.equal(existsSync(join(dir, "calls")), false);
+  });
+
+  it("unsets every variable the Compose files interpolate", () => {
+    const block = participantBlock("2.2-164-CI", commit, "podman", env);
+    const unset = block.match(/^unset (.+)$/mu)?.[1]?.split(" ") ?? [];
+    const repository = fileURLToPath(new URL("..", import.meta.url));
+    for (const file of ["compose.yaml", "compose-demo.yaml"]) {
+      const compose = readFileSync(join(repository, file), "utf8");
+      for (const [, name = ""] of compose.matchAll(/\$\{([A-Z0-9_]+)/gu)) {
+        assert.ok(unset.includes(name), `${file} interpolates ${name}`);
+      }
+    }
+    for (const name of [
+      "COMPOSE_DISABLE_ENV_FILE",
+      "COMPOSE_ENV_FILES",
+      "COMPOSE_FILE",
+      "COMPOSE_PROJECT_NAME",
+      "COMPOSE_PROFILES",
+      "VERTEX_AI_CREDENTIALS_PATH",
+    ]) {
+      assert.ok(unset.includes(name), name);
+    }
   });
 });

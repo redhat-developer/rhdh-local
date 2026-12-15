@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 /**
- * Prints the RHDH Local Test Day commands for this commit and an exact release
- * candidate chart, or only the image pins for CI:
+ * Reads an exact release candidate chart, or publishes the RHDH Local Test Day
+ * commands for a tuple that CI already tested:
  *
- *   node scripts/prepare-test-day.ts 2.2-164-CI          # participant commands
- *   TOOL=docker node scripts/prepare-test-day.ts 2.2-164-CI
  *   node scripts/prepare-test-day.ts 2.2-164-CI --env    # pins for .env or $GITHUB_OUTPUT
+ *   RHDH_IMAGE=... CATALOG_INDEX_IMAGE=... COMMIT=... \
+ *     node scripts/prepare-test-day.ts 2.2-164-CI --commands
  *
- * Requires Node.js 22.18+, `npm ci --ignore-scripts` and git. The chart is read
- * from the registry directly, so Helm is not needed.
+ * `--env` reads the chart from the registry directly, so Helm is not needed.
+ * `--commands` never touches the registry or git: it only formats the images and
+ * the commit that the Test Day workflow passed in, so the commands always match
+ * the build that the workflow tested.
+ *
+ * Requires Node.js 22.18+ and `npm ci --ignore-scripts`.
  */
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -22,13 +25,29 @@ const CHART = /^\d+\.\d+-\d+-CI$/u;
 const REGISTRY = /^[a-z0-9.-]+(:\d+)?$/u;
 const REPOSITORY = /^[a-z0-9._-]+(\/[a-z0-9._-]+)*$/u;
 const DIGEST = /^sha256:[0-9a-f]{64}$/u;
+const IMAGE = /^([^/@]+)\/([^/@]+(?:\/[^/@]+)*)@([^/]+)$/u;
 const COMMIT = /^[0-9a-f]{40}$/u;
 const VALUES = /^[^/]+\/values\.yaml$/u;
 const CHART_REPOSITORY = "rhdh/chart";
 const CHART_LAYER = "application/vnd.cncf.helm.chart.content.v1.tar+gzip";
-// Absolute, so a writable directory early in PATH cannot shadow git, as in
-// rhdh/scripts/lifecycle.ts. Linux and macOS both provide /usr/bin/git.
-const GIT = "/usr/bin/git";
+/**
+ * A host variable must not reach Compose: every variable that compose.yaml and
+ * compose-demo.yaml interpolate, plus the Compose overrides that can switch the
+ * file list, the environment files or the project name.
+ */
+const UNSET = [
+  "CATALOG_ENTITIES_EXTRACT_DIR",
+  "CATALOG_INDEX_IMAGE",
+  "COMPOSE_DISABLE_ENV_FILE",
+  "COMPOSE_ENV_FILES",
+  "COMPOSE_FILE",
+  "COMPOSE_PROFILES",
+  "COMPOSE_PROJECT_NAME",
+  "LIGHTSPEED_CORE_IMAGE",
+  "LIGHTSPEED_STACK_CONFIG",
+  "RHDH_IMAGE",
+  "VERTEX_AI_CREDENTIALS_PATH",
+];
 
 /** Reads the top-level values.yaml from a Helm chart archive (.tgz). */
 export function valuesFromChartArchive(archive: Buffer): string {
@@ -78,6 +97,19 @@ export async function chartValues(chart: string): Promise<string> {
   return valuesFromChartArchive(archive);
 }
 
+/** Accepts only the `registry/repository@sha256:<64 hex>` form that .env needs. */
+function imageReference(reference: string): string {
+  const match = IMAGE.exec(reference);
+  if (
+    !REGISTRY.test(match?.[1] ?? "") ||
+    !REPOSITORY.test(match?.[2] ?? "") ||
+    !DIGEST.test(match?.[3] ?? "")
+  ) {
+    throw new Error(`Expected registry/repository@sha256:<64 hex>, got "${reference}"`);
+  }
+  return reference;
+}
+
 /**
  * Both digests must come from the same chart. Mutable tags are ignored, even
  * when the chart also supplies one, and only values safe for .env and shell
@@ -99,23 +131,39 @@ export function imageRef(values: unknown, path: string): string {
   ) {
     throw new Error(`Expected a registry, repository and sha256 digest at .${path}`);
   }
-  return `${registry}/${repository}@${digest}`;
+  return imageReference(`${registry}/${repository}@${digest}`);
 }
 
-export function pins(chartValues: string): string {
-  const values: unknown = parse(chartValues);
+/** The .env of both CI and the published commands, built from validated images. */
+function envFile(hub: string, catalog: string): string {
   return [
-    `RHDH_IMAGE=${imageRef(values, "image")}`,
-    `CATALOG_INDEX_IMAGE=${imageRef(values, "catalogIndex.image")}`,
+    `RHDH_IMAGE=${imageReference(hub)}`,
+    `CATALOG_INDEX_IMAGE=${imageReference(catalog)}`,
     "SEGMENT_TEST_MODE=true",
   ].join("\n");
 }
 
+export function pins(chartValues: string): string {
+  const values: unknown = parse(chartValues);
+  return envFile(imageRef(values, "image"), imageRef(values, "catalogIndex.image"));
+}
+
+/** A Compose project of its own, so a Test Day never reuses demo plugin volumes. */
+export function demoProject(chart: string): string {
+  if (!CHART.test(chart)) {
+    throw new Error(`Expected an exact RC chart tag such as 2.2-164-CI, got "${chart}"`);
+  }
+  return `rhdh-test-day-${chart.toLowerCase().replace(/[^a-z0-9]+/gu, "-")}`;
+}
+
 /** Keeps shell options, variables and failures local to the pasted block. */
 export function participantBlock(chart: string, commit: string, tool: string, env: string): string {
-  if (!CHART.test(chart) || !COMMIT.test(commit) || (tool !== "podman" && tool !== "docker")) {
-    throw new Error("Invalid chart, commit or tool");
+  if (!COMMIT.test(commit) || (tool !== "podman" && tool !== "docker")) {
+    throw new Error("Invalid commit or tool");
   }
+  const project = demoProject(chart);
+  const task = (name: string) =>
+    `make ${name} OVERLAYS=demo TOOL=${tool} DEMO_PROJECT_NAME=${project}`;
   return `# RHDH Local Test Day: chart ${chart}
 (
 set -euo pipefail
@@ -123,41 +171,86 @@ test ! -e rhdh-test-day || { echo "rhdh-test-day already exists. Choose a new di
 git clone https://github.com/redhat-developer/rhdh-local.git rhdh-test-day
 cd rhdh-test-day
 git checkout --detach ${commit}
-unset RHDH_IMAGE CATALOG_INDEX_IMAGE LIGHTSPEED_CORE_IMAGE LIGHTSPEED_STACK_CONFIG CATALOG_ENTITIES_EXTRACT_DIR COMPOSE_FILE COMPOSE_ENV_FILES
+unset ${UNSET.join(" ")}
 set -C
 cat > .env <<'RHDH_TEST_DAY_ENV'
 ${env}
 RHDH_TEST_DAY_ENV
-make start OVERLAYS=demo TOOL=${tool}
+test_day_volumes="$(${tool} volume ls -q --filter label=com.docker.compose.project=${project})"
+if [ -n "$test_day_volumes" ]; then
+  echo "Volumes for ${project} already exist. Remove them with:" >&2
+  echo "  ${task("clean")}" >&2
+  exit 1
+fi
+${task("start")}
+echo
+echo "RHDH Local is starting at http://localhost:7007. From a new shell:"
+echo "  cd rhdh-test-day"
+echo "  ${task("logs")}"
+echo "  ${task("down")}"
+echo "  ${task("clean")}"
 )
 `;
 }
 
+/**
+ * The published Test Day snippet. It only formats the tuple that CI tested, so
+ * every participant gets the images that the workflow already verified.
+ */
+export function testDayCommands(
+  chart: string,
+  commit: string,
+  hub: string,
+  catalog: string,
+): string {
+  if (!COMMIT.test(commit)) throw new Error(`Expected a 40-hex commit, got "${commit}"`);
+  const env = envFile(hub, catalog);
+  const project = demoProject(chart);
+  return [
+    `## RHDH Local Test Day: chart ${chart}`,
+    "",
+    `CI started the demo with these images on AMD64 and ARM64 at commit \`${commit}\`, including Guest sign-in, the loaded plugins, Extensions and the Filecheck results.`,
+    "",
+    `Copy one block below. It clones RHDH Local into a new \`rhdh-test-day\` directory, checks out the tested commit, writes a \`.env\` with the tested image digests, and starts the demo under its own Compose project, \`${project}\`. It stops instead of overwriting an existing directory or \`.env\`, and it refuses to start while volumes from an earlier Test Day run still exist.`,
+    "",
+    "### Podman",
+    "",
+    "```bash",
+    participantBlock(chart, commit, "podman", env).trimEnd(),
+    "```",
+    "",
+    "### Docker",
+    "",
+    "```bash",
+    participantBlock(chart, commit, "docker", env).trimEnd(),
+    "```",
+    "",
+  ].join("\n");
+}
+
 async function main(args: string[]): Promise<number> {
   const [chart, flag] = args;
-  if (!chart || !CHART.test(chart) || args.length > 2 || (flag !== undefined && flag !== "--env")) {
+  if (
+    !chart ||
+    !CHART.test(chart) ||
+    args.length !== 2 ||
+    (flag !== "--env" && flag !== "--commands")
+  ) {
     console.error(
-      "Usage: node scripts/prepare-test-day.ts <exact RC chart tag, e.g. 2.2-164-CI> [--env]",
+      "Usage: node scripts/prepare-test-day.ts <exact RC chart tag, e.g. 2.2-164-CI> --env|--commands",
     );
     return 1;
   }
-  const tool = process.env.TOOL || "podman";
-  if (tool !== "podman" && tool !== "docker") {
-    console.error("Use TOOL=podman or TOOL=docker");
-    return 1;
-  }
-
-  const values = await chartValues(chart);
-  const env = pins(values);
-  if (flag === "--env") {
-    console.log(env);
+  if (flag === "--commands") {
+    const { RHDH_IMAGE: hub, CATALOG_INDEX_IMAGE: catalog, COMMIT: commit } = process.env;
+    if (hub === undefined || catalog === undefined || commit === undefined) {
+      console.error("Set RHDH_IMAGE, CATALOG_INDEX_IMAGE and COMMIT to the tuple CI tested");
+      return 1;
+    }
+    process.stdout.write(testDayCommands(chart, commit, hub, catalog));
     return 0;
   }
-  const repository = fileURLToPath(new URL("..", import.meta.url));
-  const commit = execFileSync(GIT, ["-C", repository, "rev-parse", "--verify", "HEAD^{commit}"], {
-    encoding: "utf8",
-  }).trim();
-  process.stdout.write(participantBlock(chart, commit, tool, env));
+  console.log(pins(await chartValues(chart)));
   return 0;
 }
 
