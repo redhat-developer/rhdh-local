@@ -1,0 +1,38 @@
+# This Compose file is not usable on its own.
+# It needs to be used alongside the default compose.yaml file,
+# since it overrides the containers defined in the latter.
+#
+# It adds the plugins in configs/demo/plugins and the sample component in
+# configs/demo/components.yaml. Your *.override.yaml files are not used.
+#
+# The project name keeps the demo volumes separate from a regular instance, also
+# when Compose is called without make. --project-name still overrides it.
+#
+# The demo containers have their own names because older podman-compose
+# releases stop and remove containers by name without checking the project, and
+# fixed names cannot run in two projects at once. The Orchestrator
+# overlay's sonataflow keeps its name: defining it here would add the service to
+# a demo started without that overlay.
+#
+# You can run `[podman|docker] compose -f compose.yaml -f compose-demo.yaml config`
+# to view the effective merged config.
+
+name: rhdh-local-demo
+
+services:
+  install-dynamic-plugins:
+    container_name: rhdh-plugins-installer-demo
+    volumes:
+      # .mts runs as an ES module; the image's package.json sets no module type.
+      - ./scripts/prepare-demo.ts:/opt/app-root/src/prepare-demo.mts:ro,Z
+    environment:
+      RHDH_DEMO: "true"
+
+  lightspeed-core:
+    container_name: lightspeed-core-demo
+
+  rhdh:
+    container_name: rhdh-demo
+    environment:
+      RHDH_DEMO: "true"
+      SEGMENT_TEST_MODE: "true"

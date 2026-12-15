@@ -1,0 +1,24 @@
+# Loaded instead of components.override.yaml. The pinned revision has README.md
+# and LICENSE, but no .github/CODEOWNERS, so Filecheck shows both results.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: rhdh-local-demo
+  title: RHDH Local Demo
+  description: Component used by the pre-configured RHDH Local demo to show catalog, plugin and Scorecard data.
+  annotations:
+    backstage.io/source-location: url:https://github.com/redhat-developer/rhdh-local/tree/13626466bb46b509dbfa57fc3a997299a7da6fc1/
+    github.com/project-slug: redhat-developer/rhdh-local
+    quay.io/repository-slug: rhdh-community/rhdh
+  tags:
+    - demo
+    - rhdh-local
+  links:
+    - url: https://github.com/redhat-developer/rhdh-local
+      title: RHDH Local repository
+      icon: github
+spec:
+  type: service
+  lifecycle: development
+  owner: group:default/rhdh-team
+  system: rhdh-local

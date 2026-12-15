@@ -1,0 +1,26 @@
+# Scorecard for the demo component. Filecheck needs no credentials and is the
+# only provider the demo turns on; the catalog index defaults keep the others
+# disabled until a Test Day sets up their services.
+plugins:
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard
+    enabled: true
+
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard-backend
+    enabled: true
+
+  - package: ref://red-hat-developer-hub-backstage-plugin-scorecard-backend-module-filecheck
+    enabled: true
+    pluginConfig:
+      scorecard:
+        metricProviders:
+          filecheck:
+            fileExistence:
+              options:
+                files:
+                  readme: README.md
+                  license: LICENSE
+                  codeowners: .github/CODEOWNERS
+
+  # The GitHub, Jira, SonarQube and Dependabot modules stay disabled by
+  # dynamic-plugins.default.yaml: each needs its own service and credentials.
+  # Add them here for a Test Day that provides those.
