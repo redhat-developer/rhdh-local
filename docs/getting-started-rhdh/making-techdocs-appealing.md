@@ -44,7 +44,7 @@ Particularly useful for code blocks for different programming languages or platf
 
 === "Text"
 
-    You can have what you like in here, just like an admonition. It doesn't *have* to be code blocks :smile:.
+    You can have what you like in here, just like an admonition. It doesn't *have* to be code blocks 😄.
 
 ## Buttons
 
@@ -55,12 +55,12 @@ Particularly useful for code blocks for different programming languages or platf
 
 ## Footnotes
 
-Lorem ipsum[^1] dolor sit amet, consectetur adipiscing elit.[^2]
+TechDocs lets you keep documentation alongside your source code[^1], so it stays current as the project evolves.[^2]
 
-[^1]: Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+[^1]: This "docs as code" approach means your documentation goes through the same review process as your code.
 
 [^2]:
-    Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nulla et euismod nulla. Curabitur feugiat, tortor non consequat finibus, justo purus auctor massa, nec semper lorem quam in massa.
+    When documentation lives in the same repository as the code it describes, pull requests can update both at once. Reviewers can verify that the documentation matches the implementation before the change merges.
 
 ## Text Formatting
 
@@ -91,7 +91,7 @@ Automatic rendering of Markdown task lists.
 
 ## Emoji
 
-:smile: You can use Emoji's in your writing! Find the shortcodes [here](https://emojipedia.org/) :heart:.
+😄 You can use emojis in your writing! Copy them from [Emojipedia](https://emojipedia.org/) and paste directly into your Markdown ❤️.
 
 ## Images
 
@@ -99,46 +99,47 @@ You can align and resize images.
 
 === "Image LEFT"
 
-    ![Image title](https://dummyimage.com/600x400/eee/aaa){ align=left }
+    ![RHDH homepage showing the welcome dashboard](../images/homepage.png){ align=left }
 
 === "Image RIGHT"
 
-    ![Image title](https://dummyimage.com/600x400/eee/aaa){ align=right }
+    ![RHDH homepage showing the welcome dashboard](../images/homepage.png){ align=right }
 
 === "Image RESIZE"
 
-    ![Image title](https://dummyimage.com/600x400/eee/aaa){ align=right width="200" }
+    ![RHDH homepage showing the welcome dashboard](../images/homepage.png){ align=right width="200" }
 
 You can add captions to your images.
 
 <figure markdown>
-  ![Image title](https://dummyimage.com/600x400/){ width="300" }
-  <figcaption>This image now has a caption.</figcaption>
+  ![The Software Catalog in Red Hat Developer Hub](../images/software-catalog.png){ width="300" }
+  <figcaption>The Software Catalog filtered to show registered systems.</figcaption>
 </figure>
 
 ## Special Lists
 
 Below is a "definition list." Notice the indentation...
 
-`Lorem ipsum dolor sit amet`
+`TechDocs`
 
-:   Sed sagittis eleifend rutrum. Donec vitae suscipit est. Nullam tempus
-    tellus non sem sollicitudin, quis rutrum leo facilisis.
+:   A "docs as code" documentation system built into Red Hat Developer Hub.
+    Write your content in Markdown and it appears alongside your components
+    in the Software Catalog.
 
-`Cras arcu libero`
+`MkDocs`
 
-:   Aliquam metus eros, pretium sed nulla venenatis, faucibus auctor ex. Proin
-    ut eros sed sapien ullamcorper consequat. Nunc ligula ante.
+:   The static site generator that powers TechDocs. It converts your Markdown
+    files into a browsable documentation site with navigation, search, and
+    rich formatting.
 
-    Duis mollis est eget nibh volutpat, fermentum aliquet dui mollis.
-    Nam vulputate tincidunt fringilla.
-    Nullam dignissim ultrices urna non auctor.
+    TechDocs uses the Material for MkDocs theme, which provides the
+    admonitions, tabs, and other features shown on this page.
 
 Below is a task list, with done and not done items...
 
-- [x] Lorem ipsum dolor sit amet, consectetur adipiscing elit
-- [ ] Vestibulum convallis sit amet nisi a tincidunt
-- [ ] Aenean pretium efficitur erat, donec pharetra, ligula non scelerisque
+- [x] Write a docs/index.md landing page for the component
+- [ ] Add architecture diagrams to the design section
+- [ ] Document the deployment and rollback procedures
 
 
 ## MDX truly sane lists
