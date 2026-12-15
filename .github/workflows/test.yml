@@ -178,7 +178,7 @@ jobs:
           HUB: ${{ needs.prepare-test-day.outputs.hub }}
           CATALOG: ${{ needs.prepare-test-day.outputs.catalog }}
         run: |
-          printf 'RHDH_IMAGE=%s\nCATALOG_INDEX_IMAGE=%s\n' "${HUB:?}" "${CATALOG:?}" > .env
+          printf 'RHDH_IMAGE=%s\nCATALOG_INDEX_IMAGE=%s\nSEGMENT_TEST_MODE=true\n' "${HUB:?}" "${CATALOG:?}" > .env
           echo "Testing $GITHUB_SHA with $HUB and $CATALOG" >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/rhdh-local-compose-test
         with:

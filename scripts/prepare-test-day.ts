@@ -63,7 +63,7 @@ export function valuesFromChartArchive(archive: Buffer): string {
     const name = field(0, 100);
     const sizeField = field(124, 136);
     const size = /^[0-7]+$/u.test(sizeField) ? Number.parseInt(sizeField, 8) : Number.NaN;
-    if (!Number.isSafeInteger(size) || size < 0) {
+    if (!Number.isSafeInteger(size)) {
       throw new Error(`The chart archive has an unreadable size for ${name}: "${sizeField}"`);
     }
     // Every entry is a 512-byte header and a padded body, so the loop advances.
@@ -149,7 +149,7 @@ export function imageRef(values: unknown, path: string): string {
   return imageReference(`${registry}/${repository}@${digest}`);
 }
 
-/** The .env of both CI and the published commands, built from validated images. */
+/** The .env that CI tests and the published commands write, built from validated images. */
 function envFile(hub: string, catalog: string): string {
   return [
     `RHDH_IMAGE=${imageReference(hub)}`,
@@ -201,6 +201,7 @@ ${task("start")}
 echo
 echo "RHDH Local is starting at http://localhost:7007. From a new shell:"
 echo "  cd rhdh-test-day"
+echo "  ${task("start")}"
 echo "  ${task("logs")}"
 echo "  ${task("down")}"
 echo "  ${task("clean")}"
