@@ -202,50 +202,60 @@ describe("prepare-test-day participant block", () => {
     writeFileSync(join(dir, name), `#!/usr/bin/env bash\nset -euo pipefail\n${body}\n`);
     chmodSync(join(dir, name), 0o755);
   };
-  const paste = () =>
+  const stale = {
+    RHDH_IMAGE: "stale",
+    CATALOG_INDEX_IMAGE: "stale",
+    VERTEX_AI_CREDENTIALS_PATH: "/home/participant/credentials.json",
+    COMPOSE_DISABLE_ENV_FILE: "1",
+  };
+  const paste = (extra: NodeJS.ProcessEnv = {}) =>
     spawnSync("bash", ["start.sh"], {
       cwd: dir,
-      env: {
-        ...process.env,
-        PATH: `${dir}:${process.env.PATH}`,
-        RHDH_IMAGE: "stale",
-        CATALOG_INDEX_IMAGE: "stale",
-        VERTEX_AI_CREDENTIALS_PATH: "/home/participant/credentials.json",
-        COMPOSE_DISABLE_ENV_FILE: "1",
-      },
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, ...stale, ...extra },
       encoding: "utf8",
     });
-  const setup = (
+  const calls = () => readFileSync(join(dir, "calls"), "utf8");
+  const args = (tool: string) => `OVERLAYS=demo TOOL=${tool} DEMO_PROJECT_NAME=${project}`;
+  // The tool answers the container check and the volume check, nothing else.
+  const toolStub = (tool: string, running = "", volumes = "") =>
+    `case "$*" in
+  "ps -a --format {{.Names}}") printf '%s\\n' ${running} ;;
+  "volume ls -q --filter label=com.docker.compose.project=${project}") printf '%s' ${volumes} ;;
+  *) exit 1 ;;
+esac`;
+  const setup = ({
+    tool = "docker",
+    running = "",
+    volumes = "",
     git = `case "$1" in
   clone) mkdir "$3" ;;
   checkout) [[ "$*" == "checkout --detach ${commit}" ]] ;;
   *) exit 1 ;;
 esac`,
-  ) => {
+  }: { tool?: string; running?: string; volumes?: string; git?: string } = {}) => {
+    const start = `start ${args(tool)}`;
     rmSync(join(dir, "rhdh-test-day"), { recursive: true, force: true });
     rmSync(join(dir, "calls"), { force: true });
     stub("git", git);
-    stub(
-      "docker",
-      `[[ "$*" == "volume ls -q --filter label=com.docker.compose.project=${project}" ]]`,
-    );
+    stub(tool, toolStub(tool, running, volumes));
     stub(
       "make",
-      `printf '%s\\n' "$*" >> '${dir}/calls'
-[[ -z "\${RHDH_IMAGE:-}\${CATALOG_INDEX_IMAGE:-}\${VERTEX_AI_CREDENTIALS_PATH:-}\${COMPOSE_DISABLE_ENV_FILE:-}" ]]
-[[ "$*" == "start OVERLAYS=demo TOOL=docker DEMO_PROJECT_NAME=${project}" ]]`,
+      [
+        `printf '%s\\n' "$*" >> '${dir}/calls'`,
+        // The block and the printed start command must hide every stale value.
+        `[[ -z "\${RHDH_IMAGE:-}\${CATALOG_INDEX_IMAGE:-}\${VERTEX_AI_CREDENTIALS_PATH:-}\${COMPOSE_DISABLE_ENV_FILE:-}" ]]`,
+        ...(tool === "podman" ? [`[[ -z "\${DOCKER_HOST:-}\${DOCKER_CONTEXT:-}" ]]`] : []),
+        `[[ "$*" == "${start}" || "$*" == "-C rhdh-test-day ${start}" ]]`,
+      ].join("\n"),
     );
-    writeFileSync(join(dir, "start.sh"), participantBlock("2.2-164-CI", commit, "docker", env));
+    writeFileSync(join(dir, "start.sh"), participantBlock("2.2-164-CI", commit, tool, env));
   };
 
   it("clones the tested commit, writes the pins and starts the demo", () => {
     setup();
     assert.equal(paste().status, 0);
     assert.equal(readFileSync(join(dir, "rhdh-test-day/.env"), "utf8"), `${env}\n`);
-    assert.equal(
-      readFileSync(join(dir, "calls"), "utf8"),
-      `start OVERLAYS=demo TOOL=docker DEMO_PROJECT_NAME=${project}\n`,
-    );
+    assert.equal(calls(), `start ${args("docker")}\n`);
   });
 
   it("never overwrites an existing directory or .env", () => {
@@ -255,21 +265,96 @@ esac`,
     assert.notEqual(paste().status, 0);
     assert.equal(readFileSync(join(dir, "rhdh-test-day/.env"), "utf8"), "user settings\n");
 
-    setup('case "$1" in\n  clone) mkdir "$3"; echo "user settings" > "$3/.env" ;;\n  *) ;;\nesac');
+    setup({
+      git: 'case "$1" in\n  clone) mkdir "$3"; echo "user settings" > "$3/.env" ;;\n  *) ;;\nesac',
+    });
     assert.notEqual(paste().status, 0);
     assert.equal(readFileSync(join(dir, "rhdh-test-day/.env"), "utf8"), "user settings\n");
   });
 
   it("refuses to reuse the volumes of an earlier run", () => {
-    setup();
-    stub("docker", "echo test-day-volume");
+    setup({ volumes: "test-day-volume" });
     const result = paste();
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Volumes for rhdh-test-day-2-2-164-ci already exist/u);
-    assert.ok(
-      result.stderr.includes(`make clean OVERLAYS=demo TOOL=docker DEMO_PROJECT_NAME=${project}`),
-    );
+    assert.ok(result.stderr.includes(`make -C rhdh-test-day clean ${args("docker")}`));
+    assert.match(result.stderr, /\(unset .+; make -C rhdh-test-day start /u);
+    assert.match(result.stderr, /Do not rerun this block/u);
     assert.equal(existsSync(join(dir, "calls")), false);
+  });
+
+  it("refuses to run beside another RHDH Local instance", () => {
+    for (const [tool, name] of [
+      ["docker", "rhdh"],
+      ["docker", "rhdh-demo"],
+      ["podman", "rhdh"],
+      ["podman", "rhdh-demo"],
+    ] as const) {
+      setup({ tool, running: name });
+      const result = paste();
+      assert.notEqual(result.status, 0, `${tool} ${name}`);
+      assert.match(result.stderr, new RegExp(`The ${name} container already exists`, "u"));
+      assert.match(result.stderr, /port 7007/u);
+      assert.match(result.stderr, /make down/u);
+      assert.equal(existsSync(join(dir, "rhdh-test-day")), false, `${tool} ${name}`);
+      assert.equal(existsSync(join(dir, "calls")), false, `${tool} ${name}`);
+    }
+  });
+
+  it("matches the instance container names exactly", () => {
+    setup({ running: "rhdh-plugins-installer lightspeed-core rhdh-old" });
+    assert.equal(paste().status, 0);
+  });
+
+  it("prints follow-up commands that work from any directory", () => {
+    setup();
+    const result = paste();
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /cd rhdh-test-day/u);
+    for (const target of ["logs", "down", "clean"]) {
+      assert.ok(
+        result.stdout.includes(`make -C rhdh-test-day ${target} ${args("docker")}`),
+        target,
+      );
+    }
+  });
+
+  it("prints a restart command that hides the caller's stale values", () => {
+    setup();
+    const result = paste();
+    assert.equal(result.status, 0, result.stderr);
+    const restart = result.stdout
+      .split("\n")
+      .find((line) => line.includes("make -C rhdh-test-day start"));
+    assert.ok(restart, result.stdout);
+    rmSync(join(dir, "calls"), { force: true });
+    const rerun = spawnSync("bash", ["-c", restart.trim()], {
+      cwd: dir,
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, ...stale },
+      encoding: "utf8",
+    });
+    assert.equal(rerun.status, 0, rerun.stderr);
+    assert.equal(calls(), `-C rhdh-test-day start ${args("docker")}\n`);
+  });
+
+  it("unsets the Docker endpoint variables for Podman only", () => {
+    const unset = (block: string) => block.match(/^unset (.+)$/mu)?.[1]?.split(" ") ?? [];
+    const podman = participantBlock("2.2-164-CI", commit, "podman", env);
+    const docker = participantBlock("2.2-164-CI", commit, "docker", env);
+    for (const name of ["DOCKER_CONTEXT", "DOCKER_HOST"]) {
+      assert.ok(unset(podman).includes(name), name);
+      assert.ok(!unset(docker).includes(name), name);
+    }
+  });
+
+  it("keeps another engine's endpoint away from podman compose", () => {
+    setup({ tool: "podman" });
+    const result = paste({
+      DOCKER_HOST: "unix:///run/other-engine.sock",
+      DOCKER_CONTEXT: "other",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(calls(), `start ${args("podman")}\n`);
   });
 
   it("unsets every variable the Compose files interpolate", () => {

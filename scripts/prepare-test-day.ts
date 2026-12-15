@@ -48,6 +48,16 @@ const UNSET = [
   "RHDH_IMAGE",
   "VERTEX_AI_CREDENTIALS_PATH",
 ];
+/**
+ * `podman volume ls` and `podman ps` talk to Podman, but a docker-compose
+ * provider inherits these and follows another engine, so the Podman block clears
+ * them too. The Docker block keeps them: `docker volume ls`, `docker ps` and
+ * `docker compose` all honour the same endpoint.
+ */
+const PODMAN_UNSET = ["DOCKER_CONTEXT", "DOCKER_HOST"];
+
+/** Both container names hold port 7007, so the Test Day cannot start while either exists. */
+const INSTANCE_CONTAINERS = ["rhdh", "rhdh-demo"];
 
 /** Reads the top-level values.yaml from a Helm chart archive (.tgz). */
 export function valuesFromChartArchive(archive: Buffer): string {
@@ -177,34 +187,49 @@ export function participantBlock(chart: string, commit: string, tool: string, en
     throw new Error("Invalid commit or tool");
   }
   const project = demoProject(chart);
-  const task = (name: string) =>
-    `make ${name} OVERLAYS=demo TOOL=${tool} DEMO_PROJECT_NAME=${project}`;
+  const unset = [...UNSET, ...(tool === "podman" ? PODMAN_UNSET : [])].sort().join(" ");
+  const makeArgs = `OVERLAYS=demo TOOL=${tool} DEMO_PROJECT_NAME=${project}`;
+  // The block changes into the checkout, but every printed command runs from the
+  // participant's own shell, where the subshell's cd is gone.
+  const task = (name: string) => `make ${name} ${makeArgs}`;
+  const followUp = (name: string) => `make -C rhdh-test-day ${name} ${makeArgs}`;
+  // A stale host value would override the .env that the block pinned.
+  const sanitised = (command: string) => `(unset ${unset}; ${command})`;
   return `# RHDH Local Test Day: chart ${chart}
 (
 set -euo pipefail
 test ! -e rhdh-test-day || { echo "rhdh-test-day already exists. Choose a new directory." >&2; exit 1; }
+unset ${unset}
+running="$(${tool} ps -a --format '{{.Names}}')"
+for name in ${INSTANCE_CONTAINERS.join(" ")}; do
+  if grep -qx "$name" <<<"$running"; then
+    echo "The $name container already exists. Every RHDH Local instance uses port 7007." >&2
+    echo "Stop that instance from its own directory with make down, using its OVERLAYS and TOOL, then rerun this block." >&2
+    exit 1
+  fi
+done
 git clone https://github.com/redhat-developer/rhdh-local.git rhdh-test-day
 cd rhdh-test-day
 git checkout --detach ${commit}
-unset ${UNSET.join(" ")}
 set -C
 cat > .env <<'RHDH_TEST_DAY_ENV'
 ${env}
 RHDH_TEST_DAY_ENV
 test_day_volumes="$(${tool} volume ls -q --filter label=com.docker.compose.project=${project})"
 if [ -n "$test_day_volumes" ]; then
-  echo "Volumes for ${project} already exist. Remove them with:" >&2
-  echo "  ${task("clean")}" >&2
+  echo "Volumes for ${project} already exist. Remove them, then start the demo with:" >&2
+  echo "  ${followUp("clean")}" >&2
+  echo "  ${sanitised(followUp("start"))}" >&2
+  echo "Do not rerun this block: it refuses an existing rhdh-test-day directory." >&2
   exit 1
 fi
 ${task("start")}
 echo
-echo "RHDH Local is starting at http://localhost:7007. From a new shell:"
-echo "  cd rhdh-test-day"
-echo "  ${task("start")}"
-echo "  ${task("logs")}"
-echo "  ${task("down")}"
-echo "  ${task("clean")}"
+echo "RHDH Local is starting at http://localhost:7007. From any directory:"
+echo "  ${sanitised(followUp("start"))}"
+echo "  ${followUp("logs")}"
+echo "  ${followUp("down")}"
+echo "  ${followUp("clean")}"
 )
 `;
 }
@@ -227,7 +252,9 @@ export function testDayCommands(
     "",
     `CI started the demo with these images on AMD64 and ARM64 at commit \`${commit}\`, including Guest sign-in, the loaded plugins, Extensions and the Filecheck results.`,
     "",
-    `Copy one block below. It clones RHDH Local into a new \`rhdh-test-day\` directory, checks out the tested commit, writes a \`.env\` with the tested image digests, and starts the demo under its own Compose project, \`${project}\`. It stops instead of overwriting an existing directory or \`.env\`, and it refuses to start while volumes from an earlier Test Day run still exist.`,
+    `Participants need \`git\`, \`make\`, and Podman or Docker with Compose support, as in the RHDH Local prerequisites; they do not need Node.js or Helm. Every RHDH Local instance publishes port 7007, so ask them to stop any other instance first: the block stops when the \`rhdh\` or \`rhdh-demo\` container still exists.`,
+    "",
+    `Copy one block below. It clones RHDH Local into a new \`rhdh-test-day\` directory, checks out the tested commit, writes a \`.env\` with the tested image digests, and starts the demo under its own Compose project, \`${project}\`. It stops instead of overwriting an existing directory or \`.env\`, and it refuses to start while volumes from an earlier Test Day run still exist. Every command it prints runs \`make -C rhdh-test-day\`, so it works from any directory.`,
     "",
     "### Podman",
     "",
