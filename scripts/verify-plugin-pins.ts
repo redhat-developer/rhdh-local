@@ -3,11 +3,11 @@
  * Fails when a plugin pinned to bs_X.Y.Z__ was built for another Backstage
  * version than the selected RHDH image.
  *
- *   node scripts/verify-plugin-pins.ts IMAGE [plugin-config.yaml ...]
+ *   node scripts/verify-plugin-pins.ts IMAGE
  *
- * Without file arguments the plugin configuration the installer will use is
- * checked, following the precedence in prepare-and-install-dynamic-plugins.sh,
- * relative to the repository root.
+ * It checks the plugin configuration the installer will use, following the
+ * precedence in prepare-and-install-dynamic-plugins.sh, relative to the
+ * repository root.
  * The plugins of the files it includes from the repository are checked as well;
  * includes the installer reads from the image are skipped.
  * The image must be pulled first. TOOL selects podman (default) or docker.
@@ -26,7 +26,7 @@ interface ImageConfig {
   Labels?: Record<string, string> | null;
 }
 
-const VERSION = /^\d+\.\d+\.\d+$/u;
+const VERSION = /^(\d+)\.(\d+)\.(\d+)$/u;
 const REVISION = /^[0-9a-f]{40}$/u;
 const PIN = /:bs_([^_]+)__/u;
 
@@ -147,81 +147,103 @@ async function backstageJsonVersion(revision: string): Promise<string> {
   }
 }
 
-async function main(args: string[]): Promise<number> {
-  const [image, ...files] = args;
-  if (!image) {
-    console.error("Usage: node scripts/verify-plugin-pins.ts IMAGE [plugin-config.yaml ...]");
-    return 2;
+/** Reads the Backstage version of a pulled image, or explains why it cannot. */
+async function imageBackstageVersion(image: string): Promise<string> {
+  const tool = process.env.TOOL === "docker" ? "docker" : "podman";
+  let output: string;
+  try {
+    output = execFileSync(tool, ["image", "inspect", image], { encoding: "utf8", stdio: "pipe" });
+  } catch {
+    throw new Error(`${tool} cannot inspect the image; pull it first`);
   }
-  const root = fileURLToPath(new URL("..", import.meta.url));
-  const configFiles = files.length > 0 ? files : pluginConfigFiles(root);
-
-  const tool = process.env.TOOL || "podman";
-  const [inspected] = JSON.parse(
-    execFileSync(tool, ["image", "inspect", image], { encoding: "utf8" }),
-  ) as { Config?: ImageConfig }[];
+  const [inspected] = JSON.parse(output) as { Config?: ImageConfig }[];
   const config = inspected?.Config ?? {};
 
   let version = versionFromEnv(config);
   if (!version) {
     const revision = revisionFromLabels(config);
-    if (!revision) {
-      console.error(`No Backstage version or valid source revision in ${image}`);
-      return 1;
-    }
+    if (!revision) throw new Error("The image has no Backstage version or valid source revision");
     version = await backstageJsonVersion(revision);
   }
-  if (!VERSION.test(version)) {
-    console.error(`The Backstage version of ${image} is not X.Y.Z`);
+  const parts = VERSION.exec(version)?.slice(1).map(Number);
+  if (!parts) throw new Error("The Backstage version of the image is not X.Y.Z");
+  // Rebuilt from numbers, so text from the image or GitHub never reaches the output.
+  return parts.join(".");
+}
+
+/** Reports the mismatched pins of one file; `text` is unset when it cannot be read. */
+function reportFile(file: string, version: string): { text?: string; passed: boolean } {
+  try {
+    const text = readFileSync(file, "utf8");
+    const pins = mismatchedPins(text, version);
+    for (const pkg of pins) console.error(`${file}: ${pkg} does not match Backstage ${version}`);
+    return { text, passed: pins.length === 0 };
+  } catch (error) {
+    console.error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+    return { passed: false };
+  }
+}
+
+/** Checks the repository files that a plugin configuration includes, once each. */
+function checkIncludes(
+  file: string,
+  text: string,
+  root: string,
+  version: string,
+  checked: Set<string>,
+): boolean {
+  let includes: { files: string[]; skipped: string[] };
+  try {
+    includes = includedConfigFiles(text, root, isRegularFile);
+  } catch (error) {
+    console.error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
+  for (const entry of includes.skipped) {
+    console.log(`${file}: skipping include ${entry} (not a file in this repository)`);
+  }
+  let passed = true;
+  for (const included of includes.files.filter((path) => !checked.has(path))) {
+    checked.add(included);
+    console.log(`Including plugins from ${included}`);
+    if (!reportFile(included, version).passed) passed = false;
+  }
+  return passed;
+}
+
+/** Checks the given files and the repository files they include; returns true when all pass. */
+function checkFiles(files: string[], root: string, version: string): boolean {
+  let passed = true;
+  const checked = new Set(files.map((file) => resolve(file)));
+  for (const file of files) {
+    const { text, passed: filePassed } = reportFile(file, version);
+    const includesPassed = text === undefined || checkIncludes(file, text, root, version, checked);
+    if (!filePassed || !includesPassed) passed = false;
+  }
+  return passed;
+}
+
+async function main(args: string[]): Promise<number> {
+  // Arguments never reach the output, so they cannot forge log lines.
+  const [image] = args;
+  if (!image || args.length !== 1) {
+    console.error("Usage: node scripts/verify-plugin-pins.ts IMAGE");
+    return 2;
+  }
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const configFiles = pluginConfigFiles(root);
+
+  let version: string;
+  try {
+    version = await imageBackstageVersion(image);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
 
-  console.log(`Checking plugin pins against Backstage ${version} (${image})`);
+  console.log(`Checking plugin pins against Backstage ${version}`);
   console.log(`Plugin configuration: ${configFiles.join(", ")}`);
-  let failed = false;
-  const checked = new Set<string>();
-  const reportError = (file: string, error: unknown): void => {
-    console.error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
-    failed = true;
-  };
-  const reportPins = (file: string, text: string): void => {
-    for (const pkg of mismatchedPins(text, version)) {
-      console.error(`${file}: ${pkg} does not match Backstage ${version}`);
-      failed = true;
-    }
-  };
-  for (const file of configFiles) {
-    checked.add(resolve(file));
-    let text: string;
-    try {
-      text = readFileSync(file, "utf8");
-      reportPins(file, text);
-    } catch (error) {
-      reportError(file, error);
-      continue;
-    }
-    let includes: { files: string[]; skipped: string[] };
-    try {
-      includes = includedConfigFiles(text, root, isRegularFile);
-    } catch (error) {
-      reportError(file, error);
-      continue;
-    }
-    for (const entry of includes.skipped) {
-      console.log(`${file}: skipping include ${entry} (not a file in this repository)`);
-    }
-    for (const included of includes.files) {
-      if (checked.has(included)) continue;
-      checked.add(included);
-      console.log(`Including plugins from ${included}`);
-      try {
-        reportPins(included, readFileSync(included, "utf8"));
-      } catch (error) {
-        reportError(included, error);
-      }
-    }
-  }
-  return failed ? 1 : 0;
+  return checkFiles(configFiles, root, version) ? 0 : 1;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
