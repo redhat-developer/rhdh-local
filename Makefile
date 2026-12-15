@@ -29,11 +29,26 @@ $(error Unknown OVERLAYS entry: $(unknown_overlays) (use: $(OVERLAY_NAMES), or a
 endif
 
 OVERLAY_FILES := $(foreach overlay,$(OVERLAYS),$(if $(filter %.yaml,$(overlay)),$(overlay),$(OVERLAY_$(overlay))))
+# OVERLAYS accepts the demo alias or a path to compose-demo.yaml, so match the
+# resolved file names instead of the alias.
+OVERLAY_FILE_NAMES := $(notdir $(OVERLAY_FILES))
+DEMO_OVERLAY := $(if $(filter compose-demo.yaml,$(OVERLAY_FILE_NAMES)),true)
+DYNAMIC_PLUGINS_ROOT_OVERLAY := $(if $(filter compose-dynamic-plugins-root.yaml,$(OVERLAY_FILE_NAMES)),true)
+
+# compose-dynamic-plugins-root.yaml bind-mounts ./dynamic-plugins-root from the
+# host, which bypasses the project volumes, so the demo would write its rendered
+# plugin list and its extracted plugins into that directory.
+ifneq ($(strip $(DEMO_OVERLAY)),)
+ifneq ($(strip $(DYNAMIC_PLUGINS_ROOT_OVERLAY)),)
+$(error The demo cannot be combined with dynamic-plugins-root: that overlay bind-mounts ./dynamic-plugins-root from the host and the demo would overwrite the plugins in that directory. Drop dynamic-plugins-root from OVERLAYS)
+endif
+endif
+
 # Compose only auto-detects compose.yaml and compose.override.yaml when no -f is
 # given, so naming an overlay means naming the base file too.
 COMPOSE_ARGS := $(if $(strip $(OVERLAYS)),-f compose.yaml $(addprefix -f ,$(OVERLAY_FILES)))
 # Keep demo volumes separate from a regular RHDH Local instance.
-COMPOSE_PROJECT_ARGS := $(if $(filter demo,$(OVERLAYS)),--project-name $(DEMO_PROJECT_NAME))
+COMPOSE_PROJECT_ARGS := $(if $(DEMO_OVERLAY),--project-name $(DEMO_PROJECT_NAME))
 COMPOSE := $(strip $(TOOL) compose $(COMPOSE_PROJECT_ARGS) $(COMPOSE_ARGS))
 
 DCLINT_IMAGE ?= docker.io/zavoloklom/dclint:3.1.0

@@ -5,8 +5,13 @@
 # It adds the plugins in configs/demo/plugins and the sample component in
 # configs/demo/components.yaml. Your *.override.yaml files are not used.
 #
+# The project name keeps the demo volumes separate from a regular instance, also
+# when Compose is called without make. --project-name still overrides it.
+#
 # You can run `[podman|docker] compose -f compose.yaml -f compose-demo.yaml config`
 # to view the effective merged config.
+
+name: rhdh-local-demo
 
 services:
   install-dynamic-plugins:
