@@ -5,13 +5,17 @@
  *
  *   node scripts/verify-plugin-pins.ts IMAGE [plugin-config.yaml ...]
  *
+ * Without file arguments the plugin configuration the installer will use is
+ * checked, following the precedence in prepare-and-install-dynamic-plugins.sh.
  * The image must be pulled first. TOOL selects podman (default) or docker.
  * Product images expose BACKSTAGE_VERSION. Community images only identify their
  * source revision, so its backstage.json is read instead of a moving branch.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+import { parse } from "yaml";
 
 interface ImageConfig {
   Env?: string[] | null;
@@ -21,6 +25,10 @@ interface ImageConfig {
 const VERSION = /^\d+\.\d+\.\d+$/u;
 const REVISION = /^[0-9a-f]{40}$/u;
 const PIN = /:bs_([^_]+)__/u;
+
+const DYNAMIC_PLUGINS_OVERRIDE = "configs/dynamic-plugins/dynamic-plugins.override.yaml";
+const DYNAMIC_PLUGINS_LEGACY = "configs/dynamic-plugins.yaml";
+const DYNAMIC_PLUGINS_DEFAULT = "configs/dynamic-plugins/dynamic-plugins.yaml";
 
 export function versionFromEnv(config: ImageConfig): string | undefined {
   const entry = config.Env?.find((value) => value.startsWith("BACKSTAGE_VERSION="));
@@ -32,29 +40,39 @@ export function revisionFromLabels(config: ImageConfig): string | undefined {
   return revision && REVISION.test(revision) ? revision : undefined;
 }
 
-/** Reads the value of a `package:` line, or `- package:` for a list entry. */
-function packageOf(line: string): string | undefined {
-  let rest = line.trim();
-  if (rest.startsWith("-")) rest = rest.slice(1).trimStart();
-  if (!rest.startsWith("package:")) return undefined;
-  const value = rest
-    .slice("package:".length)
-    .split("#")[0]
-    ?.trim()
-    .replace(/^['"]|['"]$/gu, "");
-  return value || undefined;
+/**
+ * Returns the plugin configuration file(s) the installer uses, following the
+ * same precedence as prepare-and-install-dynamic-plugins.sh: the override file,
+ * then the deprecated legacy file, then the default plugin list.
+ */
+export function pluginConfigFiles(exists: (path: string) => boolean): string[] {
+  for (const file of [DYNAMIC_PLUGINS_OVERRIDE, DYNAMIC_PLUGINS_LEGACY]) {
+    if (exists(file)) return [file];
+  }
+  return [DYNAMIC_PLUGINS_DEFAULT];
 }
 
-/** Returns the pinned packages in a plugin configuration that do not match the version. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * Returns the pinned packages in a plugin configuration that do not match the
+ * version. Throws when the text is not YAML with a `plugins` list.
+ */
 export function mismatchedPins(text: string, version: string): string[] {
-  return text
-    .split("\n")
-    .map(packageOf)
-    .filter((pkg): pkg is string => pkg !== undefined)
-    .filter((pkg) => {
-      const pin = PIN.exec(pkg)?.[1];
-      return pin !== undefined && pin !== version;
-    });
+  const document: unknown = parse(text);
+  const plugins = isRecord(document) ? document["plugins"] : undefined;
+  // User override files may only set `includes` and keep the default plugin list.
+  if (plugins === undefined || plugins === null) return [];
+  if (!Array.isArray(plugins)) throw new Error("`plugins` is not a list");
+  const packages = plugins
+    .map((entry) => (isRecord(entry) ? entry["package"] : undefined))
+    .filter((pkg): pkg is string => typeof pkg === "string");
+  return packages.filter((pkg) => {
+    const pin = PIN.exec(pkg)?.[1];
+    return pin !== undefined && pin !== version;
+  });
 }
 
 async function backstageJsonVersion(revision: string): Promise<string> {
@@ -78,7 +96,7 @@ async function main(args: string[]): Promise<number> {
     console.error("Usage: node scripts/verify-plugin-pins.ts IMAGE [plugin-config.yaml ...]");
     return 2;
   }
-  if (files.length === 0) files.push("configs/dynamic-plugins/dynamic-plugins.yaml");
+  const configFiles = files.length > 0 ? files : pluginConfigFiles(existsSync);
 
   const tool = process.env.TOOL || "podman";
   const [inspected] = JSON.parse(
@@ -101,9 +119,18 @@ async function main(args: string[]): Promise<number> {
   }
 
   console.log(`Checking plugin pins against Backstage ${version} (${image})`);
+  console.log(`Plugin configuration: ${configFiles.join(", ")}`);
   let failed = false;
-  for (const file of files) {
-    for (const pkg of mismatchedPins(readFileSync(file, "utf8"), version)) {
+  for (const file of configFiles) {
+    let pins: string[];
+    try {
+      pins = mismatchedPins(readFileSync(file, "utf8"), version);
+    } catch (error) {
+      console.error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+      failed = true;
+      continue;
+    }
+    for (const pkg of pins) {
       console.error(`${file}: ${pkg} does not match Backstage ${version}`);
       failed = true;
     }

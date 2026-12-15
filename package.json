@@ -16,5 +16,8 @@
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
   }
 }
