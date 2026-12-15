@@ -60,9 +60,24 @@ export function valuesFromChartArchive(archive: Buffer): string {
       const nul = value.indexOf("\0");
       return (nul === -1 ? value : value.slice(0, nul)).trim();
     };
-    const size = Number.parseInt(field(124, 136) || "0", 8);
+    const name = field(0, 100);
+    const sizeField = field(124, 136);
+    const size = /^[0-7]+$/u.test(sizeField) ? Number.parseInt(sizeField, 8) : Number.NaN;
+    if (!Number.isSafeInteger(size) || size < 0) {
+      throw new Error(`The chart archive has an unreadable size for ${name}: "${sizeField}"`);
+    }
+    // Every entry is a 512-byte header and a padded body, so the loop advances.
     const start = offset + 512;
-    if (VALUES.test(field(0, 100))) return tar.toString("utf8", start, start + size);
+    const end = start + size;
+    if (end > tar.length) {
+      throw new Error(`The chart archive is truncated: ${name} needs ${size} bytes`);
+    }
+    if (VALUES.test(name)) {
+      if (header[156] !== 0x30 && header[156] !== 0x00) {
+        throw new Error(`${name} in the chart archive is not a regular file`);
+      }
+      return tar.toString("utf8", start, end);
+    }
     offset = start + Math.ceil(size / 512) * 512;
   }
   throw new Error("The chart has no values.yaml");

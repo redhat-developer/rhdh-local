@@ -114,18 +114,27 @@ describe("prepare-test-day commands", () => {
   });
 });
 
-/** A minimal ustar archive; the reader needs only the name and the size. */
+/** A minimal ustar archive; the reader needs only the name, the size and the type. */
 function chartArchive(files: Record<string, string>): Buffer {
-  const blocks = Object.entries(files).flatMap(([name, content]) => {
-    const header = Buffer.alloc(512);
-    header.write(name, 0, "latin1");
-    header.write(`${Buffer.byteLength(content).toString(8).padStart(11, "0")}\0`, 124, "latin1");
-    header.write("0", 156, "latin1");
-    const body = Buffer.alloc(Math.ceil(Buffer.byteLength(content) / 512) * 512);
-    body.write(content);
-    return [header, body];
-  });
+  const blocks = Object.entries(files).flatMap(([name, content]) => [
+    chartHeader(name, Buffer.byteLength(content).toString(8).padStart(11, "0")),
+    chartBody(content),
+  ]);
   return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+
+function chartHeader(name: string, octalSize: string, type = "0"): Buffer {
+  const header = Buffer.alloc(512);
+  header.write(name, 0, "latin1");
+  header.write(`${octalSize}\0`, 124, "latin1");
+  header.write(type, 156, "latin1");
+  return header;
+}
+
+function chartBody(content: string): Buffer {
+  const body = Buffer.alloc(Math.ceil(Buffer.byteLength(content) / 512) * 512);
+  body.write(content);
+  return body;
 }
 
 describe("prepare-test-day chart archive", () => {
@@ -143,6 +152,44 @@ describe("prepare-test-day chart archive", () => {
       () => valuesFromChartArchive(chartArchive({ "chart/Chart.yaml": "x" })),
       /no values.yaml/u,
     );
+  });
+
+  it("rejects a size field that is not octal", () => {
+    const archive = gzipSync(
+      Buffer.concat([chartHeader("chart/values.yaml", "0000000000z"), chartBody(values)]),
+    );
+    assert.throws(() => valuesFromChartArchive(archive), /unreadable size/u);
+  });
+
+  it("rejects a truncated entry", () => {
+    // Declares 1024 bytes but the archive ends after the first 512-byte block.
+    const archive = gzipSync(
+      Buffer.concat([chartHeader("chart/values.yaml", "0000002000"), chartBody(values)]),
+    );
+    assert.throws(() => valuesFromChartArchive(archive), /archive is truncated/u);
+  });
+
+  it("rejects a non-regular values.yaml", () => {
+    for (const type of ["2", "5", "x"]) {
+      const archive = gzipSync(
+        Buffer.concat([chartHeader("chart/values.yaml", "0000000005", type), chartBody(values)]),
+      );
+      assert.throws(() => valuesFromChartArchive(archive), /is not a regular file/u);
+    }
+  });
+
+  it("accepts a NUL typeflag, as older archive writers emit", () => {
+    const archive = gzipSync(
+      Buffer.concat([
+        chartHeader(
+          "chart/values.yaml",
+          Buffer.byteLength(values).toString(8).padStart(11, "0"),
+          "\0",
+        ),
+        chartBody(values),
+      ]),
+    );
+    assert.equal(valuesFromChartArchive(archive), values);
   });
 });
 
