@@ -93,6 +93,9 @@ jobs:
             catalog-info.yaml
             prepare-and-install-dynamic-plugins.sh
             wait-for-plugins-and-start.sh
+            scripts/verify-plugin-pins.ts
+            package.json
+            package-lock.json
             configs/**
             docs/**
             tests/**

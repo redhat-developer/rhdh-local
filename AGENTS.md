@@ -14,7 +14,8 @@ Run `make help` for the full list of targets. Commands default to Podman — pas
 - **Images and behavior are tuned through environment variables** in `.env`/`default.env`, not by editing compose files.
 - **`make effective-compose` output can contain secrets** (it interpolates `.env`) — never paste it into a PR or issue.
 - **Lint only covers git-tracked files**. Developer-specific `*.local.yaml` overrides are deliberately excluded.
-- **Shell scripts use `set -euo pipefail`** and are checked by ShellCheck in CI — new scripts must follow the same pattern.
+- **New scripts are TypeScript** ([RHDH ADR 008](https://github.com/redhat-developer/rhdh-adr/blob/main/decisions/008-standardize-on-typescript-for-scripts.md)): Node.js 22.18+ runs `.ts` files directly, with no build step. Export the logic and test it with `node:test` in a `*.test.ts` file next to the script. Run `npm ci --ignore-scripts`, then `npm run lint` (tsc, oxlint and oxfmt; `npm run format` fixes formatting) and `npm test`. RHDH Local itself must keep working without Node.js on the host.
+- **Shell scripts use `set -euo pipefail`** and are checked by ShellCheck in CI — existing scripts may stay in Bash.
 - **CI is path-filtered**: lint and test jobs skip when no relevant files changed. If you add a new file type or top-level path, check whether the changed-files filter in the CI workflow covers it — "CI passed" may mean "CI didn't run."
 
 ## Architecture
