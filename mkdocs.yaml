@@ -36,7 +36,7 @@ nav:
     - "PostgreSQL Guide": rhdh-local-guide/postgresql-guide.md
     #- "Orchestrator": ../orchestrator/README.md
     - "Operating RHDH Local": rhdh-local-guide/operating-rhdh-local.md
-    - "Demo Setup": rhdh-local-guide/demo.md
+    - "Demo And Test Day Setup": rhdh-local-guide/demo.md
     - "Working With Developer Hub Intelligent Assistant": intelligent-assistant/working-with-intelligent-assistant.md
     - "Maintenance Guide for Developer Hub Intelligent Assistant": intelligent-assistant/maintaining-intelligent-assistant.md
     - "Getting Help & Contributing": rhdh-local-guide/help-and-contrib.md

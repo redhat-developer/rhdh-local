@@ -50,3 +50,23 @@ The demo containers have their own names (`rhdh-demo`, `rhdh-plugins-installer-d
     ```
 
 With `OVERLAYS="demo orchestrator"`, both instances use the `sonataflow` container name, which the demo overlay cannot rename. With an older podman-compose, stop a regular Orchestrator instance before the demo's `down` or `clean`, or it may remove that container too.
+
+## Test Day
+
+Before a Test Day, the host publishes the setup commands for an exact release candidate chart. The commands come from the CI run that tested that chart, so participants get the build that already passed on AMD64 and ARM64:
+
+1. Push the commit to a branch in `redhat-developer/rhdh-local`.
+2. Start the **CI** workflow on that branch with the chart tag. You can run it from the repository:
+
+    ```bash
+    gh workflow run CI --repo redhat-developer/rhdh-local --ref <branch> -f chart=2.2-164-CI
+    ```
+
+    Or open the Actions tab, select **CI**, choose **Run workflow** and enter the chart tag.
+3. Wait until both `test-day` jobs pass. They start the demo with the chart's hub and plugin catalog images pinned by digest, then check Guest sign-in, the loaded plugins, Extensions and the Filecheck results.
+4. Copy the Podman or Docker block from the run summary and share it with the participants.
+
+Participants need `git`, `make`, and Podman or Docker with Compose support, as listed in the [prerequisites](getting-started.md#prerequisites). They do not need Node.js or Helm. Ask them to stop any other RHDH Local instance first, because every instance publishes port 7007: the block stops when the `rhdh` or `rhdh-demo` container still exists, so participants stop that instance from its own directory, with its own `OVERLAYS` and `TOOL`.
+
+Their block clones RHDH Local into a new `rhdh-test-day` directory, checks out the tested commit, writes a `.env` with the tested image digests, and starts the demo under its own Compose project, `rhdh-test-day-<chart>`. It stops instead of overwriting an existing directory or `.env`, and refuses to start while volumes from an earlier Test Day run still exist. The commands it prints use `make -C rhdh-test-day`, so they work from any directory, and its start command clears the same variables as the block. After a volume cleanup, run that start command instead of the block.
+
