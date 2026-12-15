@@ -6,6 +6,15 @@ The demo overlay starts RHDH Local with sample content for demos and Test Days. 
 
 Sign in as Guest. The demo ignores `dynamic-plugins.override.yaml`, `components.override.yaml` and `users.override.yaml`, so everyone gets the same plugins and catalog. Your `app-config.local.yaml` still applies, for example for tokens or proxy settings. Use it on one machine for one person. For installation, Keycloak, multi-user RBAC, Kubernetes or Topology tests, use a cluster instance from [RHDH Test Instance](https://github.com/redhat-developer/rhdh-test-instance) instead.
 
+The demo replaces the target of the components location in the default config with `configs/demo/components.yaml`. Backstage replaces config arrays instead of merging them, so if your `app-config.local.yaml` sets `catalog.locations`, your list wins and the demo component is missing. Add the demo location to your list, using the path inside the container:
+
+```yaml
+catalog:
+  locations:
+    - type: file
+      target: /opt/app-root/src/configs/demo/components.yaml
+```
+
 ## Start the demo
 
 === "Podman"
@@ -22,7 +31,11 @@ Add Orchestrator with `OVERLAYS="demo orchestrator"`. Pass the same `OVERLAYS` (
 
 Open [http://localhost:7007](http://localhost:7007), then open **rhdh-local-demo** in the catalog. Scorecard collects its first results about a minute after startup: `README.md` and `LICENSE` exist, and `.github/CODEOWNERS` is missing.
 
-The demo uses its own Compose project, `rhdh-local-demo`, so its plugin volumes stay separate from your regular instance. Both use the same container names and port, so stop one before you start the other:
+The demo uses its own Compose project, `rhdh-local-demo`, so its plugin volumes stay separate from your regular instance. `compose-demo.yaml` carries the same project name, so calling Compose directly with `-f compose.yaml -f compose-demo.yaml` also stays separate with Docker Compose v2 or a current podman-compose, and `--project-name` still overrides it.
+
+The demo cannot be combined with the `dynamic-plugins-root` overlay. That overlay mounts your host `dynamic-plugins-root` directory into the containers, where the demo writes its own rendered plugin list.
+
+The demo and your regular instance use the same container names and port, so stop one before you start the other:
 
 === "Podman"
     ```bash
