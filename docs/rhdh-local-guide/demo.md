@@ -35,7 +35,7 @@ The demo uses its own Compose project, `rhdh-local-demo`, so its plugin volumes 
 
 The demo cannot be combined with the `dynamic-plugins-root` overlay. That overlay mounts your host `dynamic-plugins-root` directory into the containers, where the demo writes its own rendered plugin list.
 
-The demo and your regular instance use the same container names and port, so stop one before you start the other:
+The demo containers have their own names (`rhdh-demo`, `rhdh-plugins-installer-demo`, `lightspeed-core-demo`), so stopping them leaves your regular instance alone. Both instances still use port 7007, so bring the running instance down before you start the other, passing its own `OVERLAYS` and `TOOL`. Stop the demo the same way you started it:
 
 === "Podman"
     ```bash
@@ -48,3 +48,5 @@ The demo and your regular instance use the same container names and port, so sto
     make down OVERLAYS=demo TOOL=docker
     make clean OVERLAYS=demo TOOL=docker
     ```
+
+With `OVERLAYS="demo orchestrator"`, both instances use the `sonataflow` container name, which the demo overlay cannot rename. With an older podman-compose, stop a regular Orchestrator instance before the demo's `down` or `clean`, or it may remove that container too.
