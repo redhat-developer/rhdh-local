@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import {
+  includedConfigFiles,
   mismatchedPins,
   pluginConfigFiles,
   revisionFromLabels,
@@ -64,16 +68,74 @@ describe("verify-plugin-pins", () => {
   });
 
   it("selects the plugin configuration the installer uses", () => {
-    const override = "configs/dynamic-plugins/dynamic-plugins.override.yaml";
-    const legacy = "configs/dynamic-plugins.yaml";
-    const fallback = "configs/dynamic-plugins/dynamic-plugins.yaml";
-    const existing =
-      (...files: string[]) =>
-      (path: string) =>
-        files.includes(path);
-    assert.deepEqual(pluginConfigFiles(existing(override, legacy, fallback)), [override]);
-    assert.deepEqual(pluginConfigFiles(existing(legacy, fallback)), [legacy]);
-    assert.deepEqual(pluginConfigFiles(existing(fallback)), [fallback]);
+    const root = mkdtempSync(join(tmpdir(), "verify-plugin-pins-"));
+    const override = join(root, "configs/dynamic-plugins/dynamic-plugins.override.yaml");
+    const legacy = join(root, "configs/dynamic-plugins.yaml");
+    const fallback = join(root, "configs/dynamic-plugins/dynamic-plugins.yaml");
+    try {
+      mkdirSync(join(root, "configs/dynamic-plugins"), { recursive: true });
+      writeFileSync(fallback, "plugins: []\n");
+      assert.deepEqual(pluginConfigFiles(root), [fallback]);
+
+      // A directory is not a regular file, so the installer falls back.
+      mkdirSync(override);
+      assert.deepEqual(pluginConfigFiles(root), [fallback]);
+      writeFileSync(legacy, "plugins: []\n");
+      assert.deepEqual(pluginConfigFiles(root), [legacy]);
+
+      rmSync(legacy);
+      assert.deepEqual(pluginConfigFiles(root), [fallback]);
+
+      rmSync(override, { recursive: true });
+      writeFileSync(override, "plugins: []\n");
+      assert.deepEqual(pluginConfigFiles(root), [override]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("checks the plugins of files included from the repository", () => {
+    const root = "/repo";
+    const included = join(root, "configs/dynamic-plugins/dynamic-plugins.yaml");
+    const contents = new Map([
+      [
+        included,
+        `plugins:
+  - package: oci://quay.io/rhdh/plugin:bs_1.54.9__1.0.0
+`,
+      ],
+    ]);
+    const override = `includes:
+  - dynamic-plugins.default.yaml
+  - /opt/app-root/src/dynamic-plugins-root/dynamic-plugins.extensions.yaml
+  - configs/dynamic-plugins/dynamic-plugins.yaml
+  - /opt/app-root/src/configs/dynamic-plugins/dynamic-plugins.yaml
+`;
+    const { files, skipped } = includedConfigFiles(override, root, (path) => contents.has(path));
+    assert.deepEqual(files, [included]);
+    assert.deepEqual(skipped, [
+      "dynamic-plugins.default.yaml",
+      "/opt/app-root/src/dynamic-plugins-root/dynamic-plugins.extensions.yaml",
+    ]);
+    assert.deepEqual(mismatchedPins(contents.get(included)!, "1.57.1"), [
+      "oci://quay.io/rhdh/plugin:bs_1.54.9__1.0.0",
+    ]);
+  });
+
+  it("rejects an includes value that is not a list", () => {
+    const isFile = () => true;
+    assert.throws(
+      () => includedConfigFiles("includes: configs/dynamic-plugins.yaml\n", "/repo", isFile),
+      /not a list/u,
+    );
+    assert.throws(
+      () => includedConfigFiles("- dynamic-plugins.default.yaml\n", "/repo", isFile),
+      /mapping/u,
+    );
+    assert.deepEqual(includedConfigFiles("includes:\n", "/repo", isFile), {
+      files: [],
+      skipped: [],
+    });
   });
 
   it("reads the version from product images", () => {
