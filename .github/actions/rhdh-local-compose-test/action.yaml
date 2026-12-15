@@ -277,10 +277,18 @@ runs:
       env:
         TOOL: ${{ inputs.container_tool }}
         CLI_ARGS: ${{ inputs.compose_cli_args }}
+        CONFIG: ${{ inputs.compose_config_name }}
       run: |
         image=$("$TOOL" compose $CLI_ARGS config --format json | jq -er '.services.rhdh.image')
         "$TOOL" pull "$image"
-        node scripts/verify-plugin-pins.ts "$image"
+        flags=()
+        if [[ "$CONFIG" == demo* ]]; then
+          flags+=(--demo)
+          if [[ "$CONFIG" == demo-orchestrator ]]; then
+            flags+=(--orchestrator)
+          fi
+        fi
+        node scripts/verify-plugin-pins.ts "$image" "${flags[@]}"
 
     - name: Create dynamic plugins directory
       if: ${{ env.SKIP_TEST != 'true' && inputs.compose_config_name == 'dynamic-plugins-root' }}

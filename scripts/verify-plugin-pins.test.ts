@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import {
+  demoConfigFiles,
   includedConfigFiles,
   mismatchedPins,
   pluginConfigFiles,
@@ -149,5 +150,18 @@ describe("verify-plugin-pins", () => {
     assert.equal(revisionFromLabels({ Labels: { [label]: revision } }), revision);
     assert.equal(revisionFromLabels({ Labels: { [label]: "main" } }), undefined);
     assert.equal(revisionFromLabels({}), undefined);
+  });
+
+  it("selects the files the demo renders", () => {
+    const names = ["segment.yaml", "README.md", "scorecard.yaml"];
+    assert.deepEqual(demoConfigFiles("/repo", names, false), [
+      "/repo/configs/dynamic-plugins/dynamic-plugins.yaml",
+      "/repo/configs/demo/plugins/scorecard.yaml",
+      "/repo/configs/demo/plugins/segment.yaml",
+    ]);
+    assert.equal(
+      demoConfigFiles("/repo", names, true).at(-1),
+      "/repo/orchestrator/configs/dynamic-plugins/dynamic-plugins.yaml",
+    );
   });
 });
