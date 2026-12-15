@@ -6,13 +6,15 @@
  *   node scripts/verify-plugin-pins.ts IMAGE [plugin-config.yaml ...]
  *
  * Without file arguments the plugin configuration the installer will use is
- * checked, following the precedence in prepare-and-install-dynamic-plugins.sh.
+ * checked, following the precedence in prepare-and-install-dynamic-plugins.sh,
+ * relative to the repository root.
  * The image must be pulled first. TOOL selects podman (default) or docker.
  * Product images expose BACKSTAGE_VERSION. Community images only identify their
  * source revision, so its backstage.json is read instead of a moving branch.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
@@ -62,13 +64,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export function mismatchedPins(text: string, version: string): string[] {
   const document: unknown = parse(text);
-  const plugins = isRecord(document) ? document["plugins"] : undefined;
+  if (!isRecord(document) || Array.isArray(document)) throw new Error("not a YAML mapping");
+  const plugins = document["plugins"];
   // User override files may only set `includes` and keep the default plugin list.
   if (plugins === undefined || plugins === null) return [];
   if (!Array.isArray(plugins)) throw new Error("`plugins` is not a list");
-  const packages = plugins
-    .map((entry) => (isRecord(entry) ? entry["package"] : undefined))
-    .filter((pkg): pkg is string => typeof pkg === "string");
+  const packages = plugins.map((entry: unknown, index) => {
+    const pkg = isRecord(entry) ? entry["package"] : undefined;
+    if (typeof pkg !== "string") throw new Error(`plugins[${index}] has no package`);
+    return pkg;
+  });
   return packages.filter((pkg) => {
     const pin = PIN.exec(pkg)?.[1];
     return pin !== undefined && pin !== version;
@@ -96,7 +101,11 @@ async function main(args: string[]): Promise<number> {
     console.error("Usage: node scripts/verify-plugin-pins.ts IMAGE [plugin-config.yaml ...]");
     return 2;
   }
-  const configFiles = files.length > 0 ? files : pluginConfigFiles(existsSync);
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const configFiles =
+    files.length > 0
+      ? files
+      : pluginConfigFiles((file) => existsSync(join(root, file))).map((file) => join(root, file));
 
   const tool = process.env.TOOL || "podman";
   const [inspected] = JSON.parse(

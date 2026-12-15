@@ -59,6 +59,8 @@ describe("verify-plugin-pins", () => {
       () => mismatchedPins("plugins: oci://ghcr.io/example\n", "1.57.1"),
       /not a list/u,
     );
+    assert.throws(() => mismatchedPins("- package: oci://ghcr.io/example\n", "1.57.1"), /mapping/u);
+    assert.throws(() => mismatchedPins("plugins:\n  - enabled: true\n", "1.57.1"), /no package/u);
   });
 
   it("selects the plugin configuration the installer uses", () => {
