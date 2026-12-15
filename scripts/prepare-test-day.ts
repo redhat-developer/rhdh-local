@@ -72,10 +72,11 @@ export function valuesFromChartArchive(archive: Buffer): string {
     };
     const name = field(0, 100);
     const sizeField = field(124, 136);
-    const size = /^[0-7]+$/u.test(sizeField) ? Number.parseInt(sizeField, 8) : Number.NaN;
-    if (!Number.isSafeInteger(size)) {
+    // At most 12 octal digits, so the parsed size is always a safe integer.
+    if (!/^[0-7]+$/u.test(sizeField)) {
       throw new Error(`The chart archive has an unreadable size for ${name}: "${sizeField}"`);
     }
+    const size = Number.parseInt(sizeField, 8);
     // Every entry is a 512-byte header and a padded body, so the loop advances.
     const start = offset + 512;
     const end = start + size;
@@ -187,7 +188,9 @@ export function participantBlock(chart: string, commit: string, tool: string, en
     throw new Error("Invalid commit or tool");
   }
   const project = demoProject(chart);
-  const unset = [...UNSET, ...(tool === "podman" ? PODMAN_UNSET : [])].sort().join(" ");
+  const unset = [...UNSET, ...(tool === "podman" ? PODMAN_UNSET : [])]
+    .sort((a, b) => a.localeCompare(b))
+    .join(" ");
   const makeArgs = `OVERLAYS=demo TOOL=${tool} DEMO_PROJECT_NAME=${project}`;
   // The block changes into the checkout, but every printed command runs from the
   // participant's own shell, where the subshell's cd is gone.
