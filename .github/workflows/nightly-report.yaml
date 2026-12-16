@@ -1,0 +1,46 @@
+name: Nightly Slack Report
+
+on:
+    schedule:
+        # 11:30 UTC daily: every in-scope nightly has started by 00:25 UTC at the
+        # latest and none runs past ~06:00, so 11:30 UTC (12:30 CET / 06:30 EST)
+        # works for all tests. GitHub cron fires on the default branch
+        # only and can be delayed a few minutes under load — the report tolerates
+        # that because it reads completed runs.
+        - cron: "30 11 * * *"
+    workflow_dispatch:
+        # manual trigger, used for testing and on-demand reports
+        inputs:
+            dry_run:
+                description: "Run the report without sending it to Slack"
+                type: boolean
+                default: false
+            repo:
+                description: "The repository to report on, defaults to this repo"
+                type: string
+                default: ""
+
+permissions:
+    actions: read # list workflows, their scheduled runs and job details
+    contents: read # check out the config file and script
+
+concurrency:
+    group: nightly-slack-report
+    cancel-in-progress: false
+
+jobs:
+    report:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - name: Check out config and script
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            - name: Build and post slack report
+              env:
+                GH_TOKEN: ${{ github.token }}
+                REPO: ${{ inputs.repo || github.repository }}
+                CONFIG: .github/nightly-report.json
+                SLACK_WEBHOOK_URL: ${{ secrets.RHDH_NIGHTLY_WEBHOOK }}
+                DRY_RUN: ${{ inputs.dry_run }}
+              run: bash .github/scripts/nightly-report.sh

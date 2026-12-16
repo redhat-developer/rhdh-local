@@ -36,6 +36,7 @@ nav:
     - "PostgreSQL Guide": rhdh-local-guide/postgresql-guide.md
     #- "Orchestrator": ../orchestrator/README.md
     - "Operating RHDH Local": rhdh-local-guide/operating-rhdh-local.md
+    - "Nightly failure reports (Slack)": rhdh-local-guide/nightly-report.md
     - "Working With Developer Hub Intelligent Assistant": intelligent-assistant/working-with-intelligent-assistant.md
     - "Maintenance Guide for Developer Hub Intelligent Assistant": intelligent-assistant/maintaining-intelligent-assistant.md
     - "Getting Help & Contributing": rhdh-local-guide/help-and-contrib.md
