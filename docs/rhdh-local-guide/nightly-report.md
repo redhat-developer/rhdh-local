@@ -25,8 +25,8 @@ file name to `workflows` in `.github/nightly-report.json`:
 To silence a scheduled workflow, add its file name to `ignoreWorkflows`.
 
 ## Adding a new repository
-1. Copy `.github/workflows/nightly-report.yaml`, `.github/scripts/nightly-report.sh`,
-   `.github/nightly-report.json` and `docs/nightly-report.md` from any repo that has them.
+1. Copy `.github/workflows/nightly-report.yaml`, `.github/scripts/nightly-report.ts`,
+   `.github/nightly-report.json` and `docs/rhdh-local-guide/nightly-report.md` from any repo that has them.
 2. Add the `RHDH_NIGHTLY_WEBHOOK` repository secret (incoming webhook for
    #rhdh-team-install — ask the Slack app owner / CI Medic).
 3. Map workflow file names to Jira issues in the JSON config.
@@ -35,5 +35,5 @@ To silence a scheduled workflow, add its file name to `ignoreWorkflows`.
 - `workflow_dispatch` with `dry_run=true` prints the digest to the job log
   instead of posting it.
 - Locally: `REPO=<owner/repo> GH_TOKEN=$(gh auth token) DRY_RUN=true \
-  bash .github/scripts/nightly-report.sh`
+  node .github/scripts/nightly-report.ts`
 - The workflow must be on the default branch for the schedule to fire.

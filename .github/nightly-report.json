@@ -1,4 +1,4 @@
 {
-  "ignoreWorkflows": ["sync-lightspeed-configs.yaml"],
+  "ignoreWorkflows": ["sync-lightspeed-configs.yaml", "nightly-report.yaml"],
   "workflows": {}
 }

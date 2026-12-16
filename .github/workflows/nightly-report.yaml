@@ -36,6 +36,11 @@ jobs:
             - name: Check out config and script
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+            - name: Set up Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                node-version: "24"
+
             - name: Build and post slack report
               env:
                 GH_TOKEN: ${{ github.token }}
@@ -43,4 +48,4 @@ jobs:
                 CONFIG: .github/nightly-report.json
                 SLACK_WEBHOOK_URL: ${{ secrets.RHDH_NIGHTLY_WEBHOOK }}
                 DRY_RUN: ${{ inputs.dry_run }}
-              run: bash .github/scripts/nightly-report.sh
+              run: node .github/scripts/nightly-report.ts
