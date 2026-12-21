@@ -3,11 +3,13 @@
  * Fails when a plugin pinned to bs_X.Y.Z__ was built for another Backstage
  * version than the selected RHDH image.
  *
- *   node scripts/verify-plugin-pins.ts IMAGE
+ *   node scripts/verify-plugin-pins.ts IMAGE [--demo [--orchestrator]]
  *
  * It checks the plugin configuration the installer will use, following the
  * precedence in prepare-and-install-dynamic-plugins.sh, relative to the
- * repository root.
+ * repository root. With --demo it checks the files the demo renders instead:
+ * the default list, configs/demo/plugins and, with --orchestrator, the
+ * Orchestrator plugins.
  * The plugins of the files it includes from the repository are checked as well;
  * includes the installer reads from the image are skipped.
  * The image must be pulled first. TOOL selects podman (default) or docker.
@@ -15,7 +17,7 @@
  * source revision, so its backstage.json is read instead of a moving branch.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,6 +35,8 @@ const PIN = /:bs_([^_]+)__/u;
 const DYNAMIC_PLUGINS_OVERRIDE = "configs/dynamic-plugins/dynamic-plugins.override.yaml";
 const DYNAMIC_PLUGINS_LEGACY = "configs/dynamic-plugins.yaml";
 const DYNAMIC_PLUGINS_DEFAULT = "configs/dynamic-plugins/dynamic-plugins.yaml";
+const DEMO_PLUGINS = "configs/demo/plugins";
+const ORCHESTRATOR_PLUGINS = "orchestrator/configs/dynamic-plugins/dynamic-plugins.yaml";
 // The installer runs in /opt/app-root/src, where the container mounts the
 // repository.
 const INSTALLER_ROOT = "/opt/app-root/src/";
@@ -66,6 +70,25 @@ export function pluginConfigFiles(root: string): string[] {
     if (isRegularFile(path)) return [path];
   }
   return [join(root, DYNAMIC_PLUGINS_DEFAULT)];
+}
+
+/**
+ * Returns the files scripts/prepare-demo.ts renders into the demo list. The
+ * demo ignores the override, so the default list is always the base.
+ */
+export function demoConfigFiles(
+  root: string,
+  demoPluginFiles: string[],
+  orchestrator: boolean,
+): string[] {
+  return [
+    join(root, DYNAMIC_PLUGINS_DEFAULT),
+    ...demoPluginFiles
+      .filter((name) => name.endsWith(".yaml"))
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => join(root, DEMO_PLUGINS, name)),
+    ...(orchestrator ? [join(root, ORCHESTRATOR_PLUGINS)] : []),
+  ];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -225,13 +248,17 @@ function checkFiles(files: string[], root: string, version: string): boolean {
 
 async function main(args: string[]): Promise<number> {
   // Arguments never reach the output, so they cannot forge log lines.
-  const [image] = args;
-  if (!image || args.length !== 1) {
-    console.error("Usage: node scripts/verify-plugin-pins.ts IMAGE");
+  const [image, ...flags] = args;
+  const demo = flags[0] === "--demo";
+  const orchestrator = demo && flags[1] === "--orchestrator";
+  if (!image || flags.length > Number(demo) + Number(orchestrator)) {
+    console.error("Usage: node scripts/verify-plugin-pins.ts IMAGE [--demo [--orchestrator]]");
     return 2;
   }
   const root = fileURLToPath(new URL("..", import.meta.url));
-  const configFiles = pluginConfigFiles(root);
+  const configFiles = demo
+    ? demoConfigFiles(root, readdirSync(join(root, DEMO_PLUGINS)), orchestrator)
+    : pluginConfigFiles(root);
 
   let version: string;
   try {

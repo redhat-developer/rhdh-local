@@ -1,0 +1,4 @@
+# Demo instances must not send telemetry.
+plugins:
+  - package: ref://backstage-community-plugin-analytics-provider-segment
+    enabled: false

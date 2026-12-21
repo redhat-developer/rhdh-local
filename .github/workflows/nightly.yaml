@@ -73,6 +73,22 @@ jobs:
             cliArgs: "-f compose.yaml -f compose-with-db.yaml"
           - name: "orchestrator-workflow"
             cliArgs: "-f compose.yaml -f orchestrator/compose.yaml"
+        # Older release branches don't have the demo overlay.
+        include:
+          - branch: dev
+            os: ubuntu-24.04
+            tool: docker
+            userConfig: "false"
+            composeConfig:
+              name: demo
+              cliArgs: "-f compose.yaml -f compose-demo.yaml"
+          - branch: dev
+            os: ubuntu-24.04
+            tool: podman
+            userConfig: "false"
+            composeConfig:
+              name: demo-orchestrator
+              cliArgs: "-f compose.yaml -f compose-demo.yaml -f orchestrator/compose.yaml"
         exclude:
           # ARM tests verify architecture compatibility, not functional differences
           # that vary by compose config or container tool. A representative subset
