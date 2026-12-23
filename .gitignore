@@ -39,3 +39,5 @@ generated/
 *.swp
 *.swo
 .vscode/
+__pycache__/
+*.py[cod]

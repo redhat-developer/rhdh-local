@@ -1,0 +1,3 @@
+interface:
+  display_name: "RHDH Local EOL"
+  short_description: "Retire an EOL rhdh-local release branch from lightspeed sync and Renovate"
