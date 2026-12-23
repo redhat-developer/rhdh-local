@@ -23,13 +23,13 @@ You can switch between these different images by changing the container image na
 Looking for the bleeding edge? To use the most recent nightly community build of RHDH from the main branch, set the variable as follows.
 
 ```sh
-RHDH_IMAGE=quay.io/rhdh-community/rhdh:2.1
+RHDH_IMAGE=quay.io/rhdh-community/rhdh:2.1.1
 ```
 
 Or, for builds from a given `release-1.y` branch (for example, 2.1), set the variable as follows.
 
 ```sh
-RHDH_IMAGE=quay.io/rhdh-community/rhdh:2.1
+RHDH_IMAGE=quay.io/rhdh-community/rhdh:2.1.1
 ```
 
 ### Using unsupported pre-release CI builds
