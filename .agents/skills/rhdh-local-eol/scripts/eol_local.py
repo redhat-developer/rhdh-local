@@ -8,9 +8,13 @@ release branches), removes it from the matrix in
 "enabled: false" rule for the branch to the repository-root renovate.json,
 creating the packageRules key when it does not exist yet.
 
-The nightly workflow is never edited: it discovers release branches at
-runtime (main, dev, and the latest three release branches) and stops
-testing a branch on its own.
+Run once per target branch by the caller: first on a branch based on
+dev, then on a branch based on main. main is the repository's default
+branch: GitHub runs scheduled workflows only from the default branch's
+workflow file, and Renovate reads renovate.json only from the default
+branch, so only the main-side edit takes effect. The dev-side edit
+keeps release branches cut from dev inheriting the exclusion, so
+release-tag merges into main stay conflict-free.
 
 The caller names the branch; no assumption is made about release cadence
 or how many streams are supported in parallel. The branch must exist on
