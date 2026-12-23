@@ -2,13 +2,13 @@
 name: rhdh-local-eol
 description: >-
   Marks a Red Hat Developer Hub local release branch end-of-life in
-  redhat-developer/rhdh-local: removes the branch from the lightspeed
+  redhat-developer/rhdh-local: excludes the branch from the nightly
+  workflow's runtime branch discovery, removes it from the lightspeed
   config sync matrix, appends a Renovate enabled:false rule to the
   repository-root renovate.json, and opens a pull request against dev.
-  The nightly workflow discovers release branches at runtime and is never
-  edited. Use for "EOL release-1.10 in rhdh-local", "end of life
-  release-1.10", "RHIDP-9776", or retiring a release-* branch from
-  rhdh-local CI. Lightspeed matrix and Renovate only.
+  Use for "EOL release-1.10 in rhdh-local", "end of life release-1.10",
+  "RHIDP-9776", or retiring a release-* branch from rhdh-local CI.
+  Nightly discovery exclusion, lightspeed matrix, and Renovate only.
 compatibility: "This rhdh-local repository; Python 3.9+; git; gh authenticated as the user who will push workflow YAML."
 ---
 
@@ -21,11 +21,12 @@ request as the signed-in user. GitHub allows that identity to edit
 `.github/workflows`; a GitHub App or bot PAT without the Workflows
 permission cannot.
 
-The nightly workflow is never edited: it discovers branches at runtime
-(main, dev, and the latest three release branches) and stops testing a
-branch on its own. An EOL that finds nothing to change is a valid
-outcome: some branches are only reachable through Renovate, whose PRs
-against a dead branch are what this skill stops.
+The nightly workflow discovers release branches at runtime (main, dev,
+and the latest three); the skill adds the EOL branch to its exclusion
+list so it stops being tested immediately, however recent it is. An EOL
+that finds nothing else to change is a valid outcome: some branches are
+only reachable through Renovate, whose PRs against a dead branch are
+what this skill stops.
 
 This skill does not fire on a tag push. A maintainer invokes it with the
 EOL branch (`release-1.10`, `1.10`, or `1.10.5` — all name the same
@@ -39,12 +40,14 @@ remote and that the stream has shipped at least one `x.y.*` release tag.
 Load `workflows/eol-release.md` and follow it end to end. Execute
 `scripts/eol_local.py` from `.agents/skills/rhdh-local-eol` in this
 repository. That script normalizes the branch name, validates it against
-the canonical remote, and edits the lightspeed matrix and Renovate
-configuration; it never commits, pushes, or opens a pull request.
+the canonical remote, and edits the nightly discovery exclusion, the lightspeed
+matrix, and the Renovate configuration; it never commits, pushes, or opens a pull request.
 
 ## Boundaries
 
-- The nightly workflow's dynamic branch discovery is never edited.
+- The nightly workflow's dynamic branch discovery is edited only through
+  its `eolBranches` exclusion list; the discovery logic itself is never
+  restructured.
 - Do not mint a GitHub App token, and do not set `GH_TOKEN` or
   `GITHUB_TOKEN` to `RHDH_BOT_TOKEN` or an App installation token. Do not
   add `lgtm` or `approved` labels.

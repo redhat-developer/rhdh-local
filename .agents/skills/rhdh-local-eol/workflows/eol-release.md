@@ -105,13 +105,16 @@ git -C "${REPO}" diff --check
 git -C "${REPO}" diff -- .github renovate.json
 ```
 
-`--write` edits only `.github/workflows/sync-lightspeed-configs.yaml` and
+`--write` edits only `.github/workflows/nightly.yaml` (the discovery
+exclusion list), `.github/workflows/sync-lightspeed-configs.yaml`, and
 the repository-root `renovate.json`, and never stages, commits, fetches,
 pushes, or calls `gh`. Show the JSON and the diff before any publication
 plan.
 
-The nightly workflow is never edited: it discovers release branches at
-runtime and stops testing a branch on its own.
+The nightly workflow's discover-branches job keeps the latest three
+release branches; `--write` adds the EOL branch to the job's
+`eolBranches` exclusion list so it stops being tested immediately,
+however recent it is.
 
 After the `--write` run, search the workflow files for references to the
 EOL branch that are now dead, and clean up conditionals that can no
