@@ -2,5 +2,12 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "packageRules": [
+    {
+      "description": "release-1.9 is end-of-life: no dependency updates",
+      "matchBaseBranches": ["release-1.9"],
+      "enabled": false
+    }
   ]
 }
