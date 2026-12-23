@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """End of life one rhdh-local release branch.
 
-Removes the branch from the matrix in
-.github/workflows/sync-lightspeed-configs.yaml and appends a Renovate
+Adds the branch to the exclusion list of the nightly workflow's
+discover-branches job (which otherwise keeps testing the latest three
+release branches), removes it from the matrix in
+.github/workflows/sync-lightspeed-configs.yaml, and appends a Renovate
 "enabled: false" rule for the branch to the repository-root renovate.json,
 creating the packageRules key when it does not exist yet.
 
@@ -34,6 +36,7 @@ RELEASE_BRANCH = re.compile(r"^release-[0-9]+\.[0-9]+$")
 BARE_BRANCH_VERSION = re.compile(r"^[0-9]+\.[0-9]+$")
 FULL_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 
+NIGHTLY_FILE = ".github/workflows/nightly.yaml"
 LIGHTSPEED_FILE = ".github/workflows/sync-lightspeed-configs.yaml"
 RENOVATE_FILE = "renovate.json"
 
@@ -102,6 +105,56 @@ def apply_edit(root: Path, relpath: str, new_text: str, write: bool) -> bool:
             )
         )
     return True
+
+
+def edit_nightly_exclusion(root: Path, branch: str, write: bool) -> bool:
+    # the discover-branches job keeps the latest three release branches;
+    # an EOL branch is excluded explicitly so it stops being tested
+    # immediately, however recent it is
+    path = root / NIGHTLY_FILE
+    lines = path.read_text().splitlines(keepends=True)
+    filter_idx = None
+    for i, line in enumerate(lines):
+        if ".filter(name => /^release-" in line and ".test(name)" in line:
+            filter_idx = i
+            break
+    if filter_idx is None:
+        die(f"could not find the release-branch filter in {NIGHTLY_FILE}")
+    if "eolBranches.includes(name)" in lines[filter_idx]:
+        for i, line in enumerate(lines):
+            if "const eolBranches = [" in line:
+                quoted = f'"{branch}"'
+                if quoted in line:
+                    log(f"nightly discovery already excludes {branch}")
+                    return False
+                indent = line[: len(line) - len(line.lstrip())]
+                inner = line.strip()
+                array_part = inner[inner.index("[") + 1 : inner.rindex("]")]
+                entries = [e.strip() for e in array_part.split(",") if e.strip()]
+                entries.append(quoted)
+                new_line = f'{indent}const eolBranches = [{", ".join(entries)}];\n'
+                new_text = "".join(lines[:i] + [new_line] + lines[i + 1:])
+                return apply_edit(root, NIGHTLY_FILE, new_text, write)
+        die(f"could not find the eolBranches list in {NIGHTLY_FILE}")
+    prev = filter_idx - 1
+    while prev >= 0 and not lines[prev].strip():
+        prev -= 1
+    stmt_indent = lines[prev][: len(lines[prev]) - len(lines[prev].lstrip())]
+    inserted = [
+        f"{stmt_indent}// EOL branches are excluded from the discovered set, however recent they are\n",
+        f'{stmt_indent}const eolBranches = ["{branch}"];\n',
+    ]
+    new_filter = lines[filter_idx].replace(
+        ".test(name))", ".test(name) && !eolBranches.includes(name))", 1
+    )
+    new_text = "".join(
+        lines[:prev]
+        + inserted
+        + lines[prev:filter_idx]
+        + [new_filter]
+        + lines[filter_idx + 1:]
+    )
+    return apply_edit(root, NIGHTLY_FILE, new_text, write)
 
 
 def edit_lightspeed_matrix(root: Path, branch: str, write: bool) -> bool:
@@ -305,6 +358,8 @@ def main(argv: list[str] | None = None) -> int:
     log(f"eol={branch}")
 
     files: list[str] = []
+    if edit_nightly_exclusion(root, branch, args.write):
+        files.append(NIGHTLY_FILE)
     if edit_lightspeed_matrix(root, branch, args.write):
         files.append(LIGHTSPEED_FILE)
     if edit_renovate(root, branch, args.write):
